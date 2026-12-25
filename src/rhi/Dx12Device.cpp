@@ -76,6 +76,8 @@ struct DxTarget : RenderTarget {
   DxTexture* depth = nullptr;
   D3D12_CPU_DESCRIPTOR_HANDLE rtv{};
   D3D12_CPU_DESCRIPTOR_HANDLE dsv{};
+  UINT rtv_index = 0xffffffffu;
+  UINT dsv_index = 0xffffffffu;
   int width = 1;
   int height = 1;
   bool color_on = true;
@@ -163,6 +165,7 @@ class DxDevice final : public Device {
   ID3D12RootSignature* root(bool) const { return root_; }
   void barrier(ID3D12Resource* res, D3D12_RESOURCE_STATES from, D3D12_RESOURCE_STATES to);
   D3D12_CPU_DESCRIPTOR_HANDLE alloc_cpu();
+  UINT alloc_table();
   D3D12_GPU_DESCRIPTOR_HANDLE gpu_of(D3D12_CPU_DESCRIPTOR_HANDLE cpu) const;
   ID3D12DescriptorHeap* srv_heap() const { return srv_; }
   D3D12_CPU_DESCRIPTOR_HANDLE white_cpu() const { return white_ ? white_->cpu : D3D12_CPU_DESCRIPTOR_HANDLE{}; }
@@ -188,6 +191,8 @@ class DxDevice final : public Device {
   void note_removed(const char* where, HRESULT hr);
   bool failed(HRESULT hr, const char* where);
   D3D12_CPU_DESCRIPTOR_HANDLE alloc_visible();
+  UINT alloc_rtv();
+  UINT alloc_dsv();
   D3D12_GPU_DESCRIPTOR_HANDLE gpu_visible(D3D12_CPU_DESCRIPTOR_HANDLE cpu) const;
   DeviceDesc desc_{};
   Com<IDXGIFactory6> factory_;
@@ -226,10 +231,18 @@ class DxDevice final : public Device {
   UINT dsv_stride_ = 0;
   UINT srv_used_ = 64;       // shader-visible, 0..63 reserved for Dear ImGui
   UINT srv_cpu_used_ = 0;    // staging heap
+  // Each draw copies its 13 SRVs into a fresh slice. Reusing one slice made
+  // every draw in the frame see the last draw's textures once the GPU ran.
+  UINT table_cursor_ = 512;
+  static constexpr UINT kSrvHeap = 131072;
+  static constexpr UINT kTableBase = 512;
+  static constexpr UINT kRtvHeap = 512;
   bool removed_ = false;
   mutable int debug_errors_ = 0;
   UINT rtv_used_ = 0;
   UINT dsv_used_ = 0;
+  std::vector<UINT> rtv_free_;
+  std::vector<UINT> dsv_free_;
   ID3D12Resource* back_[2] = {};
   D3D12_CPU_DESCRIPTOR_HANDLE back_rtv_[2] = {};
   D3D12_RESOURCE_STATES back_state_[2] = {D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_PRESENT};
@@ -264,7 +277,9 @@ void DxDevice::barrier(ID3D12Resource* res, D3D12_RESOURCE_STATES from, D3D12_RE
 }
 D3D12_CPU_DESCRIPTOR_HANDLE DxDevice::alloc_cpu() {
   // CopyDescriptorsSimple refuses a shader-visible source (debug error 654).
-  D3D12_CPU_DESCRIPTOR_HANDLE h = srv_cpu_->GetCPUDescriptorHandleForHeapStart();
+  D3D12_CPU_DESCRIPTOR_HANDLE h{};
+  if (!srv_cpu_ || srv_cpu_used_ >= kSrvHeap) return h;
+  h = srv_cpu_->GetCPUDescriptorHandleForHeapStart();
   h.ptr += static_cast<SIZE_T>(srv_cpu_used_++) * srv_stride_;
   return h;
 }
@@ -273,6 +288,30 @@ D3D12_CPU_DESCRIPTOR_HANDLE DxDevice::alloc_visible() {
   D3D12_CPU_DESCRIPTOR_HANDLE h = srv_->GetCPUDescriptorHandleForHeapStart();
   h.ptr += static_cast<SIZE_T>(srv_used_++) * srv_stride_;
   return h;
+}
+UINT DxDevice::alloc_table() {
+  if (table_cursor_ + 13 > kSrvHeap) table_cursor_ = kTableBase;
+  const UINT at = table_cursor_;
+  table_cursor_ += 13;
+  return at;
+}
+UINT DxDevice::alloc_rtv() {
+  if (!rtv_free_.empty()) {
+    const UINT i = rtv_free_.back();
+    rtv_free_.pop_back();
+    return i;
+  }
+  if (rtv_used_ >= kRtvHeap) return kRtvHeap;
+  return rtv_used_++;
+}
+UINT DxDevice::alloc_dsv() {
+  if (!dsv_free_.empty()) {
+    const UINT i = dsv_free_.back();
+    dsv_free_.pop_back();
+    return i;
+  }
+  if (dsv_used_ >= kRtvHeap) return kRtvHeap;
+  return dsv_used_++;
 }
 D3D12_GPU_DESCRIPTOR_HANDLE DxDevice::gpu_of(D3D12_CPU_DESCRIPTOR_HANDLE cpu) const {
   return gpu_visible(cpu);
@@ -366,7 +405,8 @@ void DxCmd::draw(std::uint32_t count, std::uint32_t instances, std::uint32_t fir
   if (dev->srv_heap()) {
     D3D12_CPU_DESCRIPTOR_HANDLE dst = dev->srv_heap()->GetCPUDescriptorHandleForHeapStart();
     const UINT stride = dev->device()->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
-    dst.ptr += static_cast<SIZE_T>(512) * stride;
+    const UINT table = dev->alloc_table();
+    dst.ptr += static_cast<SIZE_T>(table) * stride;
     D3D12_CPU_DESCRIPTOR_HANDLE base = dst;
     for (int i = 0; i < 13; ++i) {
       D3D12_CPU_DESCRIPTOR_HANDLE src;
@@ -379,7 +419,7 @@ void DxCmd::draw(std::uint32_t count, std::uint32_t instances, std::uint32_t fir
       dst.ptr += stride;
     }
     D3D12_GPU_DESCRIPTOR_HANDLE gpu = dev->srv_heap()->GetGPUDescriptorHandleForHeapStart();
-    gpu.ptr += static_cast<SIZE_T>(512) * stride;
+    gpu.ptr += static_cast<SIZE_T>(table) * stride;
     (void)base;
     list->SetGraphicsRootDescriptorTable(3, gpu);
   }
@@ -659,16 +699,18 @@ bool DxDevice::open(const DeviceDesc& desc, std::string* error) {
 
   D3D12_DESCRIPTOR_HEAP_DESC hd{};
   hd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
-  hd.NumDescriptors = 64;
+  hd.NumDescriptors = kRtvHeap;
   device_->CreateDescriptorHeap(&hd, IID_PPV_ARGS(rtv_heap_.out()));
   hd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_DSV;
   device_->CreateDescriptorHeap(&hd, IID_PPV_ARGS(dsv_heap_.out()));
   hd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
-  hd.NumDescriptors = 2048;
+  hd.NumDescriptors = kSrvHeap;
   hd.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
   device_->CreateDescriptorHeap(&hd, IID_PPV_ARGS(srv_cpu_.out()));
   hd.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
   device_->CreateDescriptorHeap(&hd, IID_PPV_ARGS(srv_.out()));
+  // Slots 0 and 1 are the swapchain RTVs.
+  rtv_used_ = 2;
   if (!srv_cpu_ || !srv_) {
     if (error) *error = "D3D12 descriptor heap failed";
     return false;
@@ -1123,8 +1165,16 @@ RenderTarget* DxDevice::create_target(const TargetDesc& desc, std::string* error
       delete t;
       return nullptr;
     }
+    const UINT slot = alloc_rtv();
+    if (slot >= kRtvHeap) {
+      destroy_texture(t->color);
+      delete t;
+      if (error) *error = "D3D12 RTV heap is full";
+      return nullptr;
+    }
+    t->rtv_index = slot;
     t->rtv = rtv_heap_->GetCPUDescriptorHandleForHeapStart();
-    t->rtv.ptr += static_cast<SIZE_T>(rtv_used_++) * rtv_stride_;
+    t->rtv.ptr += static_cast<SIZE_T>(slot) * rtv_stride_;
     device_->CreateRenderTargetView(t->color->res, nullptr, t->rtv);
   }
   if (desc.depth) {
@@ -1132,11 +1182,22 @@ RenderTarget* DxDevice::create_target(const TargetDesc& desc, std::string* error
     t->depth = static_cast<DxTexture*>(create_texture(td, nullptr));
     if (!t->depth || !t->depth->res) {
       destroy_texture(t->color);
+      if (t->rtv_index != 0xffffffffu) rtv_free_.push_back(t->rtv_index);
       delete t;
       return nullptr;
     }
+    const UINT slot = alloc_dsv();
+    if (slot >= kRtvHeap) {
+      destroy_texture(t->color);
+      destroy_texture(t->depth);
+      if (t->rtv_index != 0xffffffffu) rtv_free_.push_back(t->rtv_index);
+      delete t;
+      if (error) *error = "D3D12 DSV heap is full";
+      return nullptr;
+    }
+    t->dsv_index = slot;
     t->dsv = dsv_heap_->GetCPUDescriptorHandleForHeapStart();
-    t->dsv.ptr += static_cast<SIZE_T>(dsv_used_++) * dsv_stride_;
+    t->dsv.ptr += static_cast<SIZE_T>(slot) * dsv_stride_;
     D3D12_DEPTH_STENCIL_VIEW_DESC dv{};
     dv.Format = DXGI_FORMAT_D32_FLOAT;
     dv.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
@@ -1161,6 +1222,8 @@ void DxDevice::destroy_target(RenderTarget* target) {
   auto* t = static_cast<DxTarget*>(target);
   destroy_texture(t->color);
   destroy_texture(t->depth);
+  if (t->rtv_index != 0xffffffffu) rtv_free_.push_back(t->rtv_index);
+  if (t->dsv_index != 0xffffffffu) dsv_free_.push_back(t->dsv_index);
   delete t;
 }
 void DxDevice::begin_frame() {
@@ -1185,6 +1248,7 @@ void DxDevice::begin_frame() {
   cmd_.pass = false;
   list_open_ = true;
   swap_drawn_ = false;
+  table_cursor_ = kTableBase;
 }
 void DxDevice::end_frame() {
   if (depth_ == 0) return;

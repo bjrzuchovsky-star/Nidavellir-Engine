@@ -219,11 +219,13 @@ class RhiRenderer final : public Renderer3D {
     fs.depth_test = false;
     fs.depth_write = false;
     fs.cull = rhi::Cull::None;
+    fs.color_only = true;
     post_ = pipe("fullscreen.vert", "post.frag", fs);
     ssao_ = pipe("fullscreen.vert", "ssao.frag", fs);
     bloom_ = pipe("fullscreen.vert", "bloom.frag", fs);
     ssr_ = pipe("fullscreen.vert", "ssr.frag", fs);
     prefilter_ = pipe("fullscreen.vert", "prefilter.frag", fs);
+    fs.color_only = false;
     overlay_ = pipe("overlay.vert", "overlay.frag", fs);
     if (device_->raytracing()) {
       rhi::PipelineDesc rt = mesh;
@@ -231,6 +233,7 @@ class RhiRenderer final : public Renderer3D {
       mesh_rt_ = pipe("mesh.vert", "mesh_rt.frag", rt);
       rhi::PipelineDesc pr = fs;
       pr.ray_query = true;
+      pr.color_only = true;
       probe_rt_ = pipe("fullscreen.vert", "probe_rt.frag", pr);
     }
     if (!mesh_ || !depth_ || !sky_ || !line_) return false;
@@ -264,6 +267,7 @@ class RhiRenderer final : public Renderer3D {
     device_->destroy_target(shadow_);
     device_->destroy_target(local_);
     device_->destroy_target(face_);
+    device_->destroy_target(gi_face_);
     device_->destroy_target(prefilter_t_);
     device_->destroy_target(ssr_t_);
     device_->destroy_target(dyn_gi_);
@@ -896,7 +900,7 @@ class RhiRenderer final : public Renderer3D {
     cmd->end_pass();
     if (post && offscreen_ && color_ && post_) {
       if (L.ao && ssao_) {
-        ensure_aux(ao_, width_ / 2, height_ / 2);
+        ensure_aux(ao_, ao_w_, ao_h_, width_ / 2, height_ / 2);
         rhi::PassDesc ap;
         ap.target = ao_;
         cmd->begin_pass(ap);
@@ -908,7 +912,7 @@ class RhiRenderer final : public Renderer3D {
         cmd->end_pass();
       }
       if (ssr_on && ssr_ && color_) {
-        ensure_aux(ssr_t_, width_, height_);
+        ensure_aux(ssr_t_, ssr_w_, ssr_h_, width_, height_);
         rhi::PassDesc spss;
         spss.target = ssr_t_;
         cmd->begin_pass(spss);
@@ -921,7 +925,7 @@ class RhiRenderer final : public Renderer3D {
         cmd->end_pass();
       }
       if (L.bloom > 0 && bloom_) {
-        ensure_aux(bloom_t_, width_ / 2, height_ / 2);
+        ensure_aux(bloom_t_, bloom_w_, bloom_h_, width_ / 2, height_ / 2);
         rhi::PassDesc bp;
         bp.target = bloom_t_;
         cmd->begin_pass(bp);
@@ -935,7 +939,7 @@ class RhiRenderer final : public Renderer3D {
     }
     show_post_ = false;
     if (post && offscreen_ && color_ && post_) {
-      ensure_aux(shown_, width_, height_);
+      ensure_aux(shown_, shown_w_, shown_h_, width_, height_);
       if (shown_) {
         rhi::PassDesc pp;
         pp.target = shown_;
@@ -1203,9 +1207,16 @@ class RhiRenderer final : public Renderer3D {
     td.height = res;
     td.depth = true;
     std::string err;
-    device_->destroy_target(face_);
-    face_ = device_->create_target(td, &err);
-    if (!face_) return;
+    // Probe capture already recorded draws against face_ in this command
+    // buffer. Replacing that target here destroys a framebuffer the GPU has
+    // not submitted yet.
+    if (!gi_face_ || gi_face_w_ != td.width || gi_face_h_ != td.height) {
+      device_->destroy_target(gi_face_);
+      gi_face_ = device_->create_target(td, &err);
+      gi_face_w_ = gi_face_ ? td.width : 0;
+      gi_face_h_ = gi_face_ ? td.height : 0;
+    }
+    if (!gi_face_) return;
     const float y0 = 0.282095f;
     const float y1 = 0.488603f;
     const float dw = (4.0f * 3.14159265f) / (6.0f * res * res);
@@ -1215,7 +1226,7 @@ class RhiRenderer final : public Renderer3D {
       const int z = p / (nx * ny);
       const Vec3 pos = gi_.origin + Vec3{gi_.spacing.x * (x + 0.5f), gi_.spacing.y * (y + 0.5f), gi_.spacing.z * (z + 0.5f)};
       rhi::PassDesc pass;
-      pass.target = face_;
+      pass.target = gi_face_;
       pass.rgba[0] = env_.sky_horizon[0];
       pass.rgba[1] = env_.sky_horizon[1];
       pass.rgba[2] = env_.sky_horizon[2];
@@ -1234,7 +1245,7 @@ class RhiRenderer final : public Renderer3D {
       cmd->end_pass();
       std::vector<unsigned char> px;
       int w = 0, h = 0;
-      if (!device_->read_color(face_, &px, &w, &h) || w < res * 6 || h < res) continue;
+      if (!device_->read_color(gi_face_, &px, &w, &h) || w < res * 6 || h < res) continue;
       float sh[12] = {};
       const Vec3 dirs[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
       const Vec3 ups[6] = {{0, -1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}, {0, -1, 0}, {0, -1, 0}};
@@ -1284,7 +1295,7 @@ class RhiRenderer final : public Renderer3D {
     td.height = 8;
     td.depth = false;
     std::string err;
-    ensure_aux(dyn_gi_, 16, 8);
+    ensure_aux(dyn_gi_, dyn_gi_w_, dyn_gi_h_, 16, 8);
     if (!dyn_gi_) return;
     FrameBlock copy = frame;
     copy.cam = {pos.x, pos.y, pos.z, 1};
@@ -1377,9 +1388,13 @@ class RhiRenderer final : public Renderer3D {
     tlas_ = device_->rt_create_tlas(inst.data(), static_cast<std::uint32_t>(inst.size()), &err);
     if (tlas_ != 0) rt_key_ = key;
   }
-  void ensure_aux(rhi::RenderTarget*& t, int w, int h) {
+  void ensure_aux(rhi::RenderTarget*& t, int& tw, int& th, int w, int h) {
     w = std::max(1, w);
     h = std::max(1, h);
+    // Recreate only when the module turns on or the size changes. Destroying
+    // the target every frame leaks Direct3D 12 RTV slots and can free a
+    // resource the previous pass still names.
+    if (t && tw == w && th == h) return;
     device_->destroy_target(t);
     rhi::TargetDesc td;
     td.width = w;
@@ -1387,6 +1402,8 @@ class RhiRenderer final : public Renderer3D {
     td.depth = false;
     std::string err;
     t = device_->create_target(td, &err);
+    tw = t ? w : 0;
+    th = t ? h : 0;
   }
 
   rhi::Device* device_ = nullptr;
@@ -1439,6 +1456,8 @@ class RhiRenderer final : public Renderer3D {
   rhi::RenderTarget* shadow_ = nullptr;
   rhi::RenderTarget* local_ = nullptr;
   rhi::RenderTarget* face_ = nullptr;
+  rhi::RenderTarget* gi_face_ = nullptr;
+  int gi_face_w_ = 0, gi_face_h_ = 0;
   rhi::RenderTarget* prefilter_t_ = nullptr;
   rhi::RenderTarget* ao_ = nullptr;
   rhi::RenderTarget* bloom_t_ = nullptr;
@@ -1448,6 +1467,9 @@ class RhiRenderer final : public Renderer3D {
   rhi::Texture* hdri_tex_ = nullptr;
   rhi::Texture* probe_tex_ = nullptr;
   int local_w_ = 0, local_h_ = 0, local_cell_ = 0;
+  int ao_w_ = 0, ao_h_ = 0, bloom_w_ = 0, bloom_h_ = 0;
+  int ssr_w_ = 0, ssr_h_ = 0, shown_w_ = 0, shown_h_ = 0;
+  int dyn_gi_w_ = 0, dyn_gi_h_ = 0;
   float hdri_range_ = 0;
   std::vector<LocalTile> tiles_;
   std::vector<ReflectionProbeDesc> probes_;

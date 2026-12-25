@@ -117,6 +117,8 @@ jobs:
       - name: Smoke switch (Project Manager to Editor3D, Direct3D 12 on WARP)
         working-directory: build/apps/admin/Release
         run: ./ts_admin.exe --smoke-switch --gfx=dx12 --gfx-warp --gfx-debug
+      # WARP runs every lighting quality, including Ultra (q4). A black
+      # readback or a removed device fails this step; it is not skipped.
       - name: Smoke lighting (Direct3D 12 on WARP)
         working-directory: build/apps/admin/Release
         run: ./ts_admin.exe --smoke-lighting --gfx=dx12 --gfx-warp --gfx-debug

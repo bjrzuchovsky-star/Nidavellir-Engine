@@ -27,16 +27,18 @@ int fail(const std::string& what) {
   return 1;
 }
 
-bool lit_enough(const std::vector<unsigned char>& px) {
-  if (px.size() < 16) return false;
+double mean_luma(const std::vector<unsigned char>& px) {
+  if (px.size() < 16) return 0;
   double sum = 0;
   const std::size_t n = px.size() / 4;
   for (std::size_t i = 0; i < n; ++i) {
     const unsigned char* p = px.data() + i * 4;
     sum += (p[0] * 3 + p[1] * 6 + p[2]) / 10.0;
   }
-  return sum / static_cast<double>(n) > 8.0;
+  return sum / static_cast<double>(n);
 }
+
+bool lit_enough(const std::vector<unsigned char>& px) { return mean_luma(px) > 8.0; }
 
 int render_one(ts::tombstone::rhi::Device* device, ts::tombstone::render3d::Renderer3D& renderer,
                const ts::tombstone::render3d::MeshHandle& cube, const ts::tombstone::render3d::MeshHandle& plane,
@@ -69,11 +71,16 @@ int render_one(ts::tombstone::rhi::Device* device, ts::tombstone::render3d::Rend
   renderer.add_point_light(lamp);
   renderer.add_spot_light(spot);
   renderer.add_area_light(area);
+  std::cout << "[smoke-lighting] step " << tag << "\n" << std::flush;
   const FrameStats st = renderer.end_frame();
   std::vector<unsigned char> px;
   int w = 0, h = 0;
-  if (!renderer.read_pixels(&px, &w, &h) || !lit_enough(px)) {
-    return fail(tag + " readback was empty or black (" + std::to_string(st.draws) + " draws)");
+  if (!renderer.read_pixels(&px, &w, &h)) {
+    return fail(tag + " readback failed (" + std::to_string(st.draws) + " draws)");
+  }
+  if (!lit_enough(px)) {
+    return fail(tag + " readback was black (luma " + std::to_string(mean_luma(px)) + ", " + std::to_string(st.draws) +
+                " draws)");
   }
   if (st.draws < 1) return fail(tag + " drew nothing");
   if (device && device->api() == ts::tombstone::rhi::Api::D3D12 && device->debug_error_count() > 0) {

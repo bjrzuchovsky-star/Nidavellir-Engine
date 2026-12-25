@@ -89,6 +89,7 @@ struct Bind {
   VkDeviceSize size = 0;
   VkImageView view = VK_NULL_HANDLE;
   VkSampler sampler = VK_NULL_HANDLE;
+  bool depth = false;
 };
 
 class VkCmd final : public CommandList {
@@ -168,6 +169,7 @@ class VkDeviceR final : public Device {
   std::uint32_t family_ = 0;
   VkCommandBuffer command_ = VK_NULL_HANDLE;
   VkRenderPass color_pass_ = VK_NULL_HANDLE;
+  VkRenderPass color_only_pass_ = VK_NULL_HANDLE;
   VkRenderPass depth_pass_ = VK_NULL_HANDLE;
   VkRenderPass swap_pass_ = VK_NULL_HANDLE;
   VkDescriptorSetLayout set_layout_ = VK_NULL_HANDLE;
@@ -241,7 +243,10 @@ class VkDeviceR final : public Device {
 void VkCmd::begin_pass(const PassDesc& p) {
   end_pass();
   VkTargetR* t = static_cast<VkTargetR*>(p.target);
-  VkRenderPass rp = t ? (t->color_on ? dev->color_pass_ : dev->depth_pass_) : dev->swap_pass_;
+  VkRenderPass rp = dev->swap_pass_;
+  if (t && !t->color_on) rp = dev->depth_pass_;
+  else if (t && t->depth) rp = dev->color_pass_;
+  else if (t) rp = dev->color_only_pass_;
   VkFramebuffer fb = t ? t->fb : dev->current_swap_fb();
   int w = t ? t->width : dev->width();
   int h = t ? t->height : dev->height();
@@ -255,8 +260,18 @@ void VkCmd::begin_pass(const PassDesc& p) {
   info.renderPass = rp;
   info.framebuffer = fb;
   info.renderArea.extent = {static_cast<uint32_t>(w), static_cast<uint32_t>(h)};
-  info.clearValueCount = t && !t->color_on ? 1 : 2;
-  info.pClearValues = t && !t->color_on ? &clears[1] : clears;
+  // clearValueCount must cover every attachment on this pass. A color-only
+  // target has one attachment, so the depth clear is not part of the begin.
+  if (t && !t->color_on) {
+    info.clearValueCount = 1;
+    info.pClearValues = &clears[1];
+  } else if (t && !t->depth) {
+    info.clearValueCount = 1;
+    info.pClearValues = clears;
+  } else {
+    info.clearValueCount = 2;
+    info.pClearValues = clears;
+  }
   if (!p.clear_color && !p.clear_depth) {
     // Still begin; load ops are CLEAR in our passes. Callers clear.
   }
@@ -310,6 +325,7 @@ void VkCmd::set_texture(int slot, Texture* texture, Sampler* sampler) {
   auto* s = static_cast<VkSamplerR*>(sampler);
   tex[slot].view = t ? t->view : VK_NULL_HANDLE;
   tex[slot].sampler = s ? s->sampler : VK_NULL_HANDLE;
+  tex[slot].depth = t && t->depth;
 }
 void VkCmd::set_tlas(std::uint32_t id) {
   tlas = (id > 0 && id <= dev->ases_.size()) ? dev->ases_[id - 1].as : VK_NULL_HANDLE;

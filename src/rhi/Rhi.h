@@ -83,6 +83,9 @@ struct PipelineDesc {
   Compare depth_cmp = Compare::Less;
   bool polygon_offset = false;
   bool ray_query = false;
+  // Fullscreen passes that write a color target with no depth attachment.
+  // Vulkan builds those pipelines against the color-only render pass.
+  bool color_only = false;
 };
 
 struct TargetDesc {

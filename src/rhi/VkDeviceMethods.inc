@@ -115,7 +115,10 @@ VkDescriptorSet VkDeviceR::write_set(VkCmd& c, bool ray) {
     if (!view) view = (slot == 6 && far_depth_) ? far_depth_->view : (slot == 4 && flat_ ? flat_->view : white_->view);
     imgs[i].sampler = c.tex[slot].sampler ? c.tex[slot].sampler : linear_wrap_;
     imgs[i].imageView = view;
-    imgs[i].imageLayout = (slot == 6) ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL
+    // Depth targets end the pass in DEPTH_STENCIL_READ_ONLY. Slot 6 is the
+    // sun map; slot 14 is the local shadow atlas. Both need that layout.
+    const bool depth_image = c.tex[slot].depth || (slot == 6 && !c.tex[slot].view);
+    imgs[i].imageLayout = depth_image ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL
                                       : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     writes[n] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
     writes[n].dstSet = set;
@@ -393,6 +396,9 @@ bool VkDeviceR::open(const DeviceDesc& desc, std::string* error) {
     return pass;
   };
   color_pass_ = make_pass(true, true, color_format_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, false);
+  // SSAO, bloom, SSR, the post target, and probe scratch have no depth image.
+  // Their framebuffers carry one attachment, so they cannot use color_pass_.
+  color_only_pass_ = make_pass(true, false, color_format_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, false);
   depth_pass_ = make_pass(false, true, color_format_, VK_IMAGE_LAYOUT_UNDEFINED, false);
 
   auto sampler = [&](VkSamplerAddressMode wrap) {
@@ -582,6 +588,7 @@ void VkDeviceR::shutdown() {
   if (linear_wrap_) vkDestroySampler(device_, linear_wrap_, nullptr);
   if (linear_clamp_) vkDestroySampler(device_, linear_clamp_, nullptr);
   if (color_pass_) vkDestroyRenderPass(device_, color_pass_, nullptr);
+  if (color_only_pass_) vkDestroyRenderPass(device_, color_only_pass_, nullptr);
   if (depth_pass_) vkDestroyRenderPass(device_, depth_pass_, nullptr);
   if (swap_pass_) vkDestroyRenderPass(device_, swap_pass_, nullptr);
   if (upload_fence_) vkDestroyFence(device_, upload_fence_, nullptr);
@@ -848,7 +855,7 @@ Pipeline* VkDeviceR::create_pipeline(const PipelineDesc& desc, std::string* erro
   pi.pColorBlendState = &cb;
   pi.pDynamicState = &dy;
   pi.layout = desc.ray_query && rt_pipe_layout_ ? rt_pipe_layout_ : pipe_layout_;
-  pi.renderPass = depth_only ? depth_pass_ : color_pass_;
+  pi.renderPass = depth_only ? depth_pass_ : (desc.color_only ? color_only_pass_ : color_pass_);
   VkPipeline pipeline = VK_NULL_HANDLE;
   const VkResult pr = vkCreateGraphicsPipelines(device_, VK_NULL_HANDLE, 1, &pi, nullptr, &pipeline);
   vkDestroyShaderModule(device_, vsm, nullptr);
@@ -890,7 +897,7 @@ RenderTarget* VkDeviceR::create_target(const TargetDesc& desc, std::string* erro
   if (t->color) views[n++] = t->color->view;
   if (t->depth) views[n++] = t->depth->view;
   VkFramebufferCreateInfo fi{VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO};
-  fi.renderPass = t->color_on ? color_pass_ : depth_pass_;
+  fi.renderPass = !t->color_on ? depth_pass_ : (t->depth ? color_pass_ : color_only_pass_);
   fi.attachmentCount = static_cast<uint32_t>(n);
   fi.pAttachments = views;
   fi.width = static_cast<uint32_t>(desc.width);
