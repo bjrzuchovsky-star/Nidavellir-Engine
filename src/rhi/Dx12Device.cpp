@@ -187,6 +187,10 @@ class DxDevice final : public Device {
   void retire(IUnknown* obj);
   bool begin_copy();
   void end_copy();
+  // A readback in the middle of a frame has to run after the draws that
+  // produced the target. Those draws are still only recorded, so submit
+  // them first or the copy list sees a different resource state.
+  bool submit_recorded_frame();
   void explain(std::string* error, const std::string& head, HRESULT hr);
   void note_removed(const char* where, HRESULT hr);
   bool failed(HRESULT hr, const char* where);
@@ -850,6 +854,27 @@ bool DxDevice::begin_copy() {
   return true;
 }
 
+bool DxDevice::submit_recorded_frame() {
+  if (!list_open_ || !frame_list_ || !queue_) return true;
+  if (cmd_.pass) cmd_.end_pass();
+  if (failed(frame_list_->Close(), "frame list Close")) return false;
+  list_open_ = false;
+  ID3D12CommandList* lists[] = {frame_list_};
+  queue_->ExecuteCommandLists(1, lists);
+  frame_fence_[frame_slot_] = signal_fence();
+  wait_fence(frame_fence_[frame_slot_]);
+  if (failed(frame_alloc_[frame_slot_]->Reset(), "frame allocator Reset") ||
+      failed(frame_list_->Reset(frame_alloc_[frame_slot_], nullptr), "frame list Reset")) {
+    list_ = frame_list_;
+    return false;
+  }
+  list_ = frame_list_;
+  cmd_.list = frame_list_;
+  cmd_.pass = false;
+  list_open_ = true;
+  return true;
+}
+
 void DxDevice::end_copy() {
   if (!copy_list_ || !queue_) {
     list_ = frame_list_;
@@ -1435,6 +1460,10 @@ bool DxDevice::read_color(RenderTarget* target, std::vector<std::uint8_t>* rgba,
       !rb) {
     return false;
   }
+  if (!submit_recorded_frame()) {
+    rb->Release();
+    return false;
+  }
   if (!begin_copy()) {
     rb->Release();
     return false;
@@ -1486,6 +1515,10 @@ bool DxDevice::read_depth(RenderTarget* target, std::vector<float>* depth, int* 
   ID3D12Resource* rb = nullptr;
   if (FAILED(device_->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &rd, D3D12_RESOURCE_STATE_COPY_DEST,
                                               nullptr, IID_PPV_ARGS(&rb)))) {
+    return false;
+  }
+  if (!submit_recorded_frame()) {
+    rb->Release();
     return false;
   }
   if (!begin_copy()) {
