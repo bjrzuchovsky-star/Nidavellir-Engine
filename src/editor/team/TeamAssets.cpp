@@ -132,7 +132,6 @@ void TeamAssetSync::wait() {
 void TeamAssetSync::hold(const std::string& rel) {
   std::lock_guard<std::mutex> lock(mu_);
   held_.insert(rel);
-  if (progress_.current == rel) cancel_ = true;
 }
 
 void TeamAssetSync::release(const std::string& rel) {
@@ -231,6 +230,10 @@ void TeamAssetSync::run(TeamAssetPass& p, vault::Backend& backend, TeamAssetSync
     ++prog.files_done;
     report();
     if (f.sha.empty()) {
+      if (cancelled()) {
+        p.error = "file sync cancelled";
+        return;
+      }
       p.error = "could not read " + src.rel;
       p.notes.push_back("Could not read " + src.rel + " (not sent).");
       continue;
@@ -285,7 +288,11 @@ void TeamAssetSync::run(TeamAssetPass& p, vault::Backend& backend, TeamAssetSync
       fs::create_directories(dest.parent_path(), ec);
       fs::remove(dest, ec);
       fs::rename(src, dest, ec);
-      if (ec) fs::remove(src, ec);
+      if (ec) {
+        ec.clear();
+        fs::copy_file(src, dest, fs::copy_options::overwrite_existing, ec);
+        if (!ec) fs::remove(src, ec);
+      }
       if (!fs::exists(src, ec)) {
         p.files.erase(rel);
         p.arrived.push_back(rel);
@@ -351,6 +358,21 @@ void TeamAssetSync::run(TeamAssetPass& p, vault::Backend& backend, TeamAssetSync
   prog.files_done = 0;
   prog.bytes_done = 0;
   report();
+  std::vector<std::string> need;
+  for (const Job& j : jobs) {
+    if (j.up) need.push_back(j.ref.sha256);
+  }
+  std::set<std::string> missing;
+  if (!need.empty()) {
+    std::vector<std::string> miss;
+    std::string err;
+    if (!backend.missing(need, &miss, &err)) {
+      p.error = err;
+      p.notes.push_back("Could not reach " + backend.label() + ": " + err);
+      return;
+    }
+    missing.insert(miss.begin(), miss.end());
+  }
   std::vector<team::Op> ups;
   for (const Job& j : jobs) {
     if (cancelled()) break;
@@ -364,14 +386,8 @@ void TeamAssetSync::run(TeamAssetPass& p, vault::Backend& backend, TeamAssetSync
         p.sent.erase(j.rel);
         continue;
       }
-      std::vector<std::string> missing;
       const std::string path = (root / fs::u8path(j.rel)).string();
-      if (!backend.missing({j.ref.sha256}, &missing, &err)) {
-        p.error = err;
-        p.notes.push_back("Could not reach " + backend.label() + ": " + err);
-        break;
-      }
-      if (!missing.empty() && !backend.upload(path, j.ref.sha256, j.ref.size, &err)) {
+      if (missing.count(j.ref.sha256) && !backend.upload(path, j.ref.sha256, j.ref.size, &err)) {
         p.error = err;
         p.notes.push_back("Could not send " + j.rel + " to " + backend.label() + ": " + err);
       } else {
@@ -388,7 +404,24 @@ void TeamAssetSync::run(TeamAssetPass& p, vault::Backend& backend, TeamAssetSync
         p.error = err;
         p.notes.push_back("Could not fetch " + j.rel + " from " + backend.label() + ": " + err);
         fs::remove(part, ec);
+      } else if (vault::sha256_file(part.string(), nullptr, hash_cancelled) != j.ref.sha256) {
+        p.error = "SHA-256 mismatch for " + j.rel;
+        p.notes.push_back("Could not fetch " + j.rel + ": the bytes did not match the SHA-256.");
+        fs::remove(part, ec);
       } else {
+        // Keep a local copy that would be overwritten by a conflicting fetch.
+        if (fs::exists(dest, ec)) {
+          const std::string have = vault::sha256_file(dest.string(), nullptr, hash_cancelled);
+          if (!have.empty() && have != j.ref.sha256) {
+            const fs::path trash = root / ".tombstone" / "team" / "trash" / fs::u8path(j.rel);
+            fs::create_directories(trash.parent_path(), ec);
+            fs::remove(trash, ec);
+            fs::copy_file(dest, trash, fs::copy_options::overwrite_existing, ec);
+            if (!team_meta_rel(j.rel)) {
+              p.notes.push_back("Kept the previous " + j.rel + " in .tombstone/team/trash (the clan copy replaced it).");
+            }
+          }
+        }
         fs::rename(part, dest, ec);
         if (ec) {
           fs::remove(dest, ec);

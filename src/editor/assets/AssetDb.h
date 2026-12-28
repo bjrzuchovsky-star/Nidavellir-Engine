@@ -135,8 +135,9 @@ class AssetDb {
   };
 
   void set_importer(Importer importer) { importer_ = std::move(importer); }
-  // Model files at least this big are marked import_pending instead of
-  // imported on the calling thread. 0 disables it (smokes, the worker).
+  // Model, texture and audio files at least this big are marked
+  // import_pending instead of imported on the calling thread. 0 disables
+  // it (smokes, the worker).
   void set_defer_import_bytes(std::uintmax_t bytes) { defer_bytes_ = bytes; }
   // Flag a model so the next scan leaves it for the background import.
   bool mark_import_pending(const std::string& rel);

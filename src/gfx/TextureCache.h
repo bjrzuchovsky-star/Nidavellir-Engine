@@ -47,9 +47,10 @@ using ExtraImageDecoder = bool (*)(const unsigned char* data, std::size_t size,
                                    std::vector<unsigned char>* rgba, int* width, int* height);
 void set_extra_image_decoder(ExtraImageDecoder decoder);
 
-// Decodes images with stb_image (png/jpg/bmp/tga/gif/psd/pnm) and caches
-// them by path, including failures, so a missing file costs one stat per
-// poll instead of one decode per frame.
+// Decodes images (png/jpg/bmp/tga/gif/psd/hdr/exr/dds/ktx/ktx2/pnm, plus
+// a registered extra decoder such as Source .vtf) and caches them by path,
+// including failures, so a missing file costs one stat per poll instead of
+// one decode per frame.
 class TextureCache {
  public:
   TextureCache() = default;

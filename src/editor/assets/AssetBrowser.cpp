@@ -865,7 +865,7 @@ void AssetBrowser::draw_grid() {
     ux::EmptyState("assets", {{"Import file...", [this] {
                                  import_pick_folder_ = false;
                                  import_picker_.open_file({}, {}, "Pick a file to import");
-                               }, "Images (.png .jpg), models (.gltf .glb .fbx .obj .blend), sounds (.wav .ogg .mp3), fonts (.ttf)"},
+                               }, "Images (.png .jpg .tga .bmp .psd .dds .ktx2 .hdr), models (.gltf .glb .fbx .obj .dae .ply .stl .blend), sounds (.wav .ogg .mp3 .flac), fonts (.ttf)"},
                               {"Import folder...", [this] {
                                  import_pick_folder_ = true;
                                  import_picker_.open({});

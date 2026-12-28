@@ -10,9 +10,9 @@ Both the 2D and 3D editors have an **Asset Browser** panel (docked at the bottom
 ## Importers
 | Kind | Extensions | Info recorded |
 |---|---|---|
-| Texture | .png .jpg .jpeg | size, alpha |
+| Texture | .png .jpg .jpeg .tga .bmp .gif .psd .hdr .exr .dds .ktx .ktx2 .vtf | size, alpha |
 | Model | .gltf .glb .mdl (Source) .obj .fbx .dae .3ds .ply .stl .x .blend and more (see [model import](model-import.md)) | format, primitives, vertices, triangles, materials, bones, clips, LODs, skins, body groups, hulls, bounds, warnings |
-| Audio | .wav .ogg .mp3 | channels, length |
+| Audio | .wav .ogg .mp3 .flac | channels, length |
 | Font | .ttf .otf | family, glyph count |
 
 ## .meta files (the metadata folder)

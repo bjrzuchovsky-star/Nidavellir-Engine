@@ -19,7 +19,7 @@ std::string assets_dir(const std::string& project_dir);
 // Creates <project>/assets if missing. False (with error) on failure.
 bool ensure_assets_dir(const std::string& project_dir,
                        std::string* error_out = nullptr);
-// png/jpg/jpeg/bmp/tga/gif/psd/pnm/ppm/pgm (what stb_image decodes).
+// png/jpg/jpeg/bmp/tga/gif/psd/hdr/exr/dds/ktx/ktx2/pnm/ppm/pgm/vtf.
 bool is_image_path(const std::string& path);
 // Sorted project-relative paths of every image under assets/ (recursive).
 std::vector<std::string> list_images(const std::string& project_dir);

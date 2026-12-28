@@ -28,7 +28,7 @@ Assimp is fetched with `FetchContent` from the v5.4.3 release archive, pinned by
 
 ### Textures
 
-- glTF / Assimp: PNG, JPG, TGA, BMP, PSD, GIF, HDR (stb_image), embedded textures (compressed or raw), and `.vtf`. Texture paths are looked up next to the model, in `textures/` beside it, and in the material search path; a missing extension is tried as `.png`, `.jpg`, `.tga`.
+- glTF / Assimp: PNG, JPG, TGA, BMP, PSD, GIF, HDR (stb_image), DDS (DXT1/3/5 and uncompressed), uncompressed KTX / KTX2, OpenEXR, embedded textures (compressed or raw), and `.vtf`. HDR and EXR are tone-mapped to RGBA8 for the Asset Browser and the renderer. Basis-compressed KTX2 is reported as unsupported. Texture paths are looked up next to the model, in `textures/` beside it, and in the material search path; a missing extension is tried as `.png`, `.jpg`, `.tga`, `.dds`.
 - Source: each `$cdmaterials` folder plus material name is looked up as `materials/<cd>/<name>.vmt` in the content roots (see [Source engine formats](#source-engine-formats-mdlvtfvmtgma) for the order). Lookups ignore case. The VMT gives `$basetexture`, `$bumpmap` / `$normalmap` (green flipped to OpenGL), `$color` / `$color2` (tint), `$alpha`, `$translucent`, `$alphatest`, `$nocull`, `UnlitGeneric`, and `patch` / `include`.
 - VTF 7.0 to 7.5 (with 7.3+ resources): DXT1, DXT1 with one-bit alpha, DXT3, DXT5, RGBA8888, ABGR8888, RGB888, BGR888, BGRA8888, BGRX8888, ARGB8888, BGR565, RGB565, BGRA4444, BGRA5551, BGRX5551, I8, IA88, A8, UV88, RGB888_BLUESCREEN, BGR888_BLUESCREEN, UVWQ8888, UVLX8888, RGBA16161616F and RGBA16161616 (P8 is read as greyscale).
 - A texture that can't be found or decoded shows a **magenta checker** and is listed in the asset's warning.

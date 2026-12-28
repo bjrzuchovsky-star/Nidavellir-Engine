@@ -1,8 +1,7 @@
 #include "gfx/TextureCache.h"
 
 #include "core/MemImages.h"
-
-#include <stb_image.h>
+#include "gfx/ImageDecode.h"
 
 #include <algorithm>
 #include <cmath>
@@ -83,39 +82,8 @@ bool TextureCache::decode_file(const std::string& path,
     if (error) *error = "empty or oversized file";
     return false;
   }
-  int iw = 0, ih = 0, ic = 0;
-  if (stbi_info_from_memory(bytes.data(), static_cast<int>(bytes.size()), &iw, &ih, &ic)) {
-    if (iw > 8192 || ih > 8192) {
-      if (error) *error = "image is " + std::to_string(iw) + "x" + std::to_string(ih) + ", over the 8192 limit";
-      return false;
-    }
-  }
   if (g_extra_decoder && g_extra_decoder(bytes.data(), bytes.size(), rgba, width, height)) return true;
-  int w = 0;
-  int h = 0;
-  int comp = 0;
-  unsigned char* px = stbi_load_from_memory(
-      bytes.data(), static_cast<int>(bytes.size()), &w, &h, &comp, 4);
-  if (!px) {
-    if (error) {
-      const char* why = stbi_failure_reason();
-      *error = std::string("decode failed: ") + (why ? why : "unknown");
-    }
-    return false;
-  }
-  if (w <= 0 || h <= 0 || w > 8192 || h > 8192) {
-    stbi_image_free(px);
-    if (error) *error = "image is " + std::to_string(w) + "x" + std::to_string(h) + ", over the 8192 limit";
-    return false;
-  }
-  if (rgba) {
-    const auto n = static_cast<std::uint64_t>(w) * static_cast<std::uint64_t>(h) * 4ull;
-    rgba->assign(px, px + static_cast<std::size_t>(n));
-  }
-  stbi_image_free(px);
-  if (width) *width = w;
-  if (height) *height = h;
-  return true;
+  return decode_image_memory(bytes.data(), bytes.size(), rgba, width, height, error);
 }
 
 void TextureCache::release(Entry& entry) {

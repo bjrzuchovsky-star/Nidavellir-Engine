@@ -4,8 +4,6 @@
 // time by cmake/FetchImGuiDeps.cmake (admin and game builds).
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_NO_STDIO  // we decode from memory (see TextureCache.cpp)
-#define STBI_NO_HDR
-#define STBI_NO_LINEAR
 #define STBI_FAILURE_USERMSG
 // A corrupt header must not allocate a multi-gigabyte bitmap. 8192 is the
 // same hard cap as render3d::kHardMaxTextureEdge.

@@ -5,6 +5,8 @@
 add_library(ts_gfx
   TextureCache.cpp
   StbImageImpl.cpp
+  ImageDecode.cpp
+  TinyExrImpl.cpp
   GlTextureUploader.cpp
 )
 
@@ -21,6 +23,10 @@ target_link_libraries(ts_gfx
     glfw
     OpenGL::GL
 )
+if(TARGET ts_tinyexr)
+  target_link_libraries(ts_gfx PRIVATE ts_tinyexr)
+  target_compile_definitions(ts_gfx PRIVATE TS_HAS_TINYEXR=1)
+endif()
 
 target_compile_features(ts_gfx PUBLIC cxx_std_20)
 

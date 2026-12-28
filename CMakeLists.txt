@@ -40,6 +40,7 @@ endif()
 # for the Admin (see FetchImGuiDeps). ts_server needs none of it.
 if(TS_BUILD_ADMIN OR TS_BUILD_GAME OR TS_BUILD_CLIENT)
   include(FetchImGuiDeps)
+  include(FetchTinyExr)
   add_subdirectory(src/gfx)
   # 3D: renderer (GL 3.3 core + null), glTF via cgltf (fetched by hash),
   # scene.json v8; VR: OpenXR loader (fetched by hash) + desktop simulator.

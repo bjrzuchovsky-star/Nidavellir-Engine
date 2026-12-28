@@ -104,7 +104,7 @@ struct TextureLoader {
       }
     }
     // Same name, other image type (a .tga reference with a .png beside it).
-    for (const char* x : {".png", ".jpg", ".jpeg", ".tga", ".bmp", ".vtf"}) {
+    for (const char* x : {".png", ".jpg", ".jpeg", ".tga", ".bmp", ".psd", ".dds", ".ktx", ".ktx2", ".hdr", ".vtf"}) {
       fs::path alt = dir / name;
       alt.replace_extension(x);
       if (fs::is_regular_file(alt, ec)) {

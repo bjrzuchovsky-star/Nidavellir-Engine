@@ -3,11 +3,10 @@
 #define CGLTF_IMPLEMENTATION
 #include "cgltf.h"
 
+#include "gfx/ImageDecode.h"
 #include "render3d/ImportLimits.h"
 #include "render3d/Json.h"
 #include "render3d/ModelImport.h"
-
-#include "stb_image.h"
 
 #include <algorithm>
 #include <cmath>
@@ -99,40 +98,11 @@ bool load_image_memory(const unsigned char* data, std::size_t size, Image* out,
   if (size > static_cast<std::size_t>(std::numeric_limits<int>::max())) {
     return fail("image file is larger than 2 GB");
   }
-  int iw = 0, ih = 0, ic = 0;
-  if (stbi_info_from_memory(data, static_cast<int>(size), &iw, &ih, &ic)) {
-    if (iw <= 0 || ih <= 0) return fail("image decode failed: bad dimensions");
-    if (iw > kHardMaxTextureEdge || ih > kHardMaxTextureEdge) {
-      return fail("image is " + std::to_string(iw) + "x" + std::to_string(ih) +
-                  ", over the " + std::to_string(kHardMaxTextureEdge) + " limit");
-    }
-  }
-  int w = 0, h = 0, comp = 0;
-  unsigned char* px = nullptr;
   try {
-    px = stbi_load_from_memory(data, static_cast<int>(size), &w, &h, &comp, 4);
+    if (!gfx::decode_image_memory(data, size, &out->rgba, &out->width, &out->height, error)) return false;
   } catch (const std::bad_alloc&) {
     return fail("out of memory decoding image");
   }
-  if (!px) {
-    const char* why = stbi_failure_reason();
-    return fail(std::string("image decode failed: ") + (why ? why : "unknown"));
-  }
-  if (w <= 0 || h <= 0 || w > kHardMaxTextureEdge || h > kHardMaxTextureEdge) {
-    stbi_image_free(px);
-    return fail("image is " + std::to_string(w) + "x" + std::to_string(h) +
-                ", over the " + std::to_string(kHardMaxTextureEdge) + " limit");
-  }
-  const auto bytes = static_cast<std::uint64_t>(w) * static_cast<std::uint64_t>(h) * 4ull;
-  try {
-    out->width = w;
-    out->height = h;
-    out->rgba.assign(px, px + static_cast<std::size_t>(bytes));
-  } catch (const std::bad_alloc&) {
-    stbi_image_free(px);
-    return fail("out of memory decoding image");
-  }
-  stbi_image_free(px);
   clamp_imported_image(out);
   return true;
 }

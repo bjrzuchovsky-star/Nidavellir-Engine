@@ -954,7 +954,6 @@ bool TeamSession::sync_assets() {
   p.first = first_asset_pass_;
   p.can_write = client_.can_write();
   if (!asset_sync_.start(std::move(p), assets_)) return false;
-  first_asset_pass_ = false;
   asset_sync_state_ = "sending";
   asset_sync_detail_.clear();
   return true;
@@ -977,10 +976,9 @@ void TeamSession::finish_asset_pass() {
     asset_sync_detail_ = r.error;
   } else if (assets_) {
     files_error_.clear();
-    if (r.up || r.down || r.removed || !r.ops.empty()) {
-      asset_sync_state_ = "synced";
-      asset_sync_detail_.clear();
-    }
+    first_asset_pass_ = false;
+    asset_sync_state_ = "synced";
+    asset_sync_detail_.clear();
   }
   for (const std::string& rel : r.held_back) {
     if (held_noted_.insert(rel).second) {
