@@ -1282,7 +1282,36 @@ int check_two_peers() {
   if (a.team().asset_sync_state() == "failed" || b.team().asset_sync_state() == "failed") {
     return fail("file sync failed: " + a.team().asset_sync_detail() + " / " + b.team().asset_sync_detail());
   }
+  // Many small files: one missing() round trip, then each blob.
+  for (int i = 0; i < 24; ++i) {
+    const std::string rel = "assets/bits/n" + std::to_string(i) + ".txt";
+    spit(pa / rel, "bit-" + std::to_string(i));
+  }
+  if (!pump(ticks, [&] {
+        for (int i = 0; i < 24; ++i) {
+          if (!same_file(pa, mb, "assets/bits/n" + std::to_string(i) + ".txt")) return false;
+        }
+        return true;
+      }, 20)) {
+    return fail("many small files did not reach the joiner");
+  }
+  settle(ticks, 1.0);
+  if (a.team().asset_sync_state() != "synced" || b.team().asset_sync_state() != "synced") {
+    return fail("idle file sync should read as synced, not " + a.team().asset_sync_state() + " / " +
+                b.team().asset_sync_state());
+  }
   b.team().leave();
+  ticks[1] = [](float) {};
+  // Rejoin: the joiner's cache is rebuilt and the host tree comes back.
+  ed::Editor3DScreen b2(fresh("_asset_sync_b2", ed::ProjectKind::ThreeD));
+  b2.on_enter();
+  ticks[1] = [&](float dt) { b2.tick_team(dt); };
+  if (!b2.team().join(j, &err) || !pump(ticks, [&] { return b2.team().joined(); }, 5)) return fail("asset-sync rejoin");
+  const fs::path mb2 = sync_root(b2.team());
+  if (!pump(ticks, [&] { return same_file(pa, mb2, "assets/models/crate-renamed.gltf"); }, 15)) {
+    return fail("rejoin did not fetch the host tree");
+  }
+  b2.team().leave();
   a.team().leave();
   std::cout << "[smoke] asset-sync: two peers OK\n";
   return 0;

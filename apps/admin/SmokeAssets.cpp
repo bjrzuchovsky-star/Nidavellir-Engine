@@ -1,8 +1,10 @@
 // Asset pipeline smoke: drives AssetDb / AssetBrowser and the editors the
 // way the Asset Browser panel does, without a window.
 #include "SmokeAssets.h"
+#include "SmokeAudioClips.h"
 
 #include "audio/Audio.h"
+#include "gfx/TextureCache.h"
 #include "editor/assets/AssetBrowser.h"
 #include "editor/assets/AssetImport.h"
 #include "editor/editor3d/Editor3DScreen.h"
@@ -172,6 +174,174 @@ std::string font() {
   return f;
 }
 
+void put_u16(std::string& s, std::uint16_t v) {
+  s += static_cast<char>(v & 0xFF);
+  s += static_cast<char>((v >> 8) & 0xFF);
+}
+void put_u16be(std::string& s, std::uint16_t v) {
+  s += static_cast<char>((v >> 8) & 0xFF);
+  s += static_cast<char>(v & 0xFF);
+}
+void put_u32(std::string& s, std::uint32_t v) {
+  s += static_cast<char>(v & 0xFF);
+  s += static_cast<char>((v >> 8) & 0xFF);
+  s += static_cast<char>((v >> 16) & 0xFF);
+  s += static_cast<char>((v >> 24) & 0xFF);
+}
+void put_u32be(std::string& s, std::uint32_t v) {
+  s += static_cast<char>((v >> 24) & 0xFF);
+  s += static_cast<char>((v >> 16) & 0xFF);
+  s += static_cast<char>((v >> 8) & 0xFF);
+  s += static_cast<char>(v & 0xFF);
+}
+
+std::string tga_rgba(int w, int h, unsigned char r, unsigned char g, unsigned char b, unsigned char a) {
+  std::string s(18, '\0');
+  s[2] = 2;  // uncompressed true-color
+  s[12] = static_cast<char>(w & 0xFF);
+  s[13] = static_cast<char>((w >> 8) & 0xFF);
+  s[14] = static_cast<char>(h & 0xFF);
+  s[15] = static_cast<char>((h >> 8) & 0xFF);
+  s[16] = 32;
+  s[17] = 0x28;  // top-left, 8 alpha bits
+  for (int i = 0; i < w * h; ++i) {
+    s += static_cast<char>(b);
+    s += static_cast<char>(g);
+    s += static_cast<char>(r);
+    s += static_cast<char>(a);
+  }
+  return s;
+}
+
+std::string bmp_rgb(int w, int h, unsigned char r, unsigned char g, unsigned char b) {
+  const int stride = (w * 3 + 3) & ~3;
+  const int pixels = stride * h;
+  std::string s;
+  s += "BM";
+  put_u32(s, 54 + pixels);
+  put_u32(s, 0);
+  put_u32(s, 54);
+  put_u32(s, 40);
+  put_u32(s, static_cast<std::uint32_t>(w));
+  put_u32(s, static_cast<std::uint32_t>(h));
+  put_u16(s, 1);
+  put_u16(s, 24);
+  put_u32(s, 0);
+  put_u32(s, static_cast<std::uint32_t>(pixels));
+  put_u32(s, 2835);
+  put_u32(s, 2835);
+  put_u32(s, 0);
+  put_u32(s, 0);
+  for (int y = 0; y < h; ++y) {
+    for (int x = 0; x < w; ++x) {
+      s += static_cast<char>(b);
+      s += static_cast<char>(g);
+      s += static_cast<char>(r);
+    }
+    s.append(static_cast<std::size_t>(stride - w * 3), '\0');
+  }
+  return s;
+}
+
+std::string psd_rgb(int w, int h, unsigned char r, unsigned char g, unsigned char b) {
+  std::string s = "8BPS";
+  put_u16be(s, 1);
+  s.append(6, '\0');
+  put_u16be(s, 3);
+  put_u32be(s, static_cast<std::uint32_t>(h));
+  put_u32be(s, static_cast<std::uint32_t>(w));
+  put_u16be(s, 8);
+  put_u16be(s, 3);
+  put_u32be(s, 0);
+  put_u32be(s, 0);
+  put_u32be(s, 0);
+  put_u16be(s, 0);  // raw
+  s.append(static_cast<std::size_t>(w * h), static_cast<char>(r));
+  s.append(static_cast<std::size_t>(w * h), static_cast<char>(g));
+  s.append(static_cast<std::size_t>(w * h), static_cast<char>(b));
+  return s;
+}
+
+std::string dds_rgba(int w, int h, unsigned char r, unsigned char g, unsigned char b, unsigned char a) {
+  std::string s(128, '\0');
+  s.replace(0, 4, "DDS ");
+  auto poke = [&](int off, std::uint32_t v) {
+    s[off] = static_cast<char>(v & 0xFF);
+    s[off + 1] = static_cast<char>((v >> 8) & 0xFF);
+    s[off + 2] = static_cast<char>((v >> 16) & 0xFF);
+    s[off + 3] = static_cast<char>((v >> 24) & 0xFF);
+  };
+  poke(4, 124);
+  poke(8, 0x1 | 0x2 | 0x4 | 0x1000);
+  poke(12, static_cast<std::uint32_t>(h));
+  poke(16, static_cast<std::uint32_t>(w));
+  poke(20, static_cast<std::uint32_t>(w * 4));
+  poke(76, 32);
+  poke(80, 0x41);  // RGB + alpha
+  poke(88, 32);
+  poke(92, 0x000000FF);
+  poke(96, 0x0000FF00);
+  poke(100, 0x00FF0000);
+  poke(104, 0xFF000000);
+  poke(108, 0x1000);
+  for (int i = 0; i < w * h; ++i) {
+    s += static_cast<char>(r);
+    s += static_cast<char>(g);
+    s += static_cast<char>(b);
+    s += static_cast<char>(a);
+  }
+  return s;
+}
+
+std::string ktx2_rgba(int w, int h, unsigned char r, unsigned char g, unsigned char b, unsigned char a) {
+  const std::uint32_t pixels = static_cast<std::uint32_t>(w * h * 4);
+  std::string s;
+  const unsigned char id[12] = {0xAB, 'K', 'T', 'X', ' ', '2', '0', 0xBB, '\r', '\n', 0x1A, '\n'};
+  s.append(reinterpret_cast<const char*>(id), 12);
+  put_u32(s, 37);  // VK_FORMAT_R8G8B8A8_UNORM
+  put_u32(s, 1);
+  put_u32(s, static_cast<std::uint32_t>(w));
+  put_u32(s, static_cast<std::uint32_t>(h));
+  put_u32(s, 0);
+  put_u32(s, 0);
+  put_u32(s, 1);
+  put_u32(s, 1);
+  put_u32(s, 0);
+  put_u32(s, 104);  // dfdByteOffset
+  put_u32(s, 0);
+  put_u32(s, 0);
+  put_u32(s, 0);
+  put_u32(s, 0);  // sgd offset lo/hi
+  put_u32(s, 0);
+  put_u32(s, 0);  // sgd length lo/hi
+  put_u32(s, 0);
+  const std::uint32_t data_off = 104;
+  put_u32(s, data_off);
+  put_u32(s, 0);
+  put_u32(s, pixels);
+  put_u32(s, 0);
+  put_u32(s, pixels);
+  put_u32(s, 0);
+  for (int i = 0; i < w * h; ++i) {
+    s += static_cast<char>(r);
+    s += static_cast<char>(g);
+    s += static_cast<char>(b);
+    s += static_cast<char>(a);
+  }
+  return s;
+}
+
+std::string hdr_rgb(int w, int h) {
+  std::string s = "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y " + std::to_string(h) + " +X " + std::to_string(w) + "\n";
+  for (int i = 0; i < w * h; ++i) {
+    s += static_cast<char>(128);
+    s += static_cast<char>(64);
+    s += static_cast<char>(32);
+    s += static_cast<char>(129);  // exponent
+  }
+  return s;
+}
+
 void write_wav(const fs::path& p, float seconds) {
   ts::audio::Clip c;
   c.channels = 1;
@@ -192,6 +362,54 @@ void bump_mtime(const fs::path& p) {
 }
 
 // ---- database level ---------------------------------------------------------------
+
+int check_formats() {
+  const ed::ProjectInfo info = fresh_project("_assets_fmt_smoke", ed::ProjectKind::TwoD);
+  const fs::path dir = info.path;
+  spit(dir / "assets/t.tga", tga_rgba(4, 2, 10, 20, 30, 255));
+  spit(dir / "assets/t.bmp", bmp_rgb(4, 2, 40, 50, 60));
+  spit(dir / "assets/t.psd", psd_rgb(4, 2, 70, 80, 90));
+  spit(dir / "assets/t.dds", dds_rgba(4, 2, 11, 22, 33, 255));
+  spit(dir / "assets/t.ktx2", ktx2_rgba(4, 2, 1, 2, 3, 255));
+  spit(dir / "assets/t.hdr", hdr_rgb(4, 2));
+  {
+    std::error_code ec;
+    fs::create_directories(dir / "assets", ec);
+    std::ofstream out(dir / "assets/t.flac", std::ios::binary);
+    out.write(reinterpret_cast<const char*>(smoke_audio_clips::kFlac),
+              static_cast<std::streamsize>(sizeof(smoke_audio_clips::kFlac)));
+  }
+  adb::AssetDb db;
+  db.set_importer(adb::import_asset);
+  db.open(info.path);
+  db.scan();
+  auto need = [&](const char* rel, adb::Kind kind) -> const adb::AssetDb::Entry* {
+    const auto* e = db.by_path(rel);
+    if (!e || e->meta.kind != kind || !e->import_ok) return nullptr;
+    return e;
+  };
+  const char* tex[] = {"assets/t.tga", "assets/t.bmp", "assets/t.psd", "assets/t.dds", "assets/t.ktx2", "assets/t.hdr"};
+  for (const char* rel : tex) {
+    const auto* e = need(rel, adb::Kind::Texture);
+    if (!e || e->meta.info.num("width", 0) != 4 || e->meta.info.num("height", 0) != 2) {
+      return fail(std::string("texture import ") + rel + (e ? "" : " (missing or failed)"));
+    }
+    std::vector<unsigned char> rgba;
+    int w = 0, h = 0;
+    std::string err;
+    if (!ts::tombstone::gfx::TextureCache::decode_file((dir / rel).string(), &rgba, &w, &h, &err) || w != 4 || h != 2) {
+      return fail(std::string("decode ") + rel + ": " + err);
+    }
+  }
+  const auto* flac = need("assets/t.flac", adb::Kind::Audio);
+  if (!flac || flac->meta.info.num("seconds", 0) <= 0) return fail("flac import");
+  if (adb::kind_for("pack/crate.obj") != adb::Kind::Model || adb::kind_for("a.dae") != adb::Kind::Model ||
+      adb::kind_for("a.ply") != adb::Kind::Model || adb::kind_for("a.stl") != adb::Kind::Model) {
+    return fail("mesh extensions are models");
+  }
+  std::cout << "[smoke] assets: TGA BMP PSD DDS KTX2 HDR FLAC import OK\n";
+  return 0;
+}
 
 int check_db() {
   const ed::ProjectInfo info = fresh_project("_assets_db_smoke", ed::ProjectKind::TwoD);
@@ -408,9 +626,10 @@ int check_3d() {
 
 int run_assets_smoke() {
   if (check_db() != 0) return 1;
+  if (check_formats() != 0) return 1;
   if (check_2d() != 0) return 1;
   if (check_3d() != 0) return 1;
-  std::cout << "[smoke] assets OK (.meta + stable GUIDs, PNG / glTF / WAV / font import info, "
+  std::cout << "[smoke] assets OK (.meta + stable GUIDs, PNG / TGA / BMP / PSD / DDS / KTX2 / HDR / glTF / WAV / FLAC / font import info, "
                "import errors, settings persisted, find references (JSON + Lua), .meta in .tombstone/meta, moves in the "
                "editor and outside it with / without .meta, copies re-GUIDed, hot reload "
                "reimport, delete-in-use refusal, folders; 2D + 3D open scenes follow moves, "

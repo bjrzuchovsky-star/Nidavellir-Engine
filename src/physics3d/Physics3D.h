@@ -246,7 +246,7 @@ class World {
       const char* name = "";
       double ms = 0;
     };
-    Job jobs[24]{};
+    Job jobs[24];
     int job_count = 0;
   };
   virtual StepProfile step_profile() const { return {}; }

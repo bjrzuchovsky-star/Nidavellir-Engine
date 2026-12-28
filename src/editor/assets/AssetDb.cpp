@@ -142,7 +142,8 @@ bool move_file(const fs::path& from, const fs::path& to) {
 Kind kind_for(const std::string& path) {
   const std::string e = lower_ext(path);
   if (e == ".png" || e == ".jpg" || e == ".jpeg" || e == ".bmp" || e == ".tga" || e == ".gif" ||
-      e == ".vtf") {
+      e == ".psd" || e == ".hdr" || e == ".exr" || e == ".dds" || e == ".ktx" || e == ".ktx2" ||
+      e == ".pnm" || e == ".ppm" || e == ".pgm" || e == ".vtf") {
     return Kind::Texture;
   }
   // glTF, Source .mdl, Assimp formats, .blend (render3d/ModelImport.h).
@@ -598,7 +599,8 @@ AssetDb::ScanReport AssetDb::scan() {
       // A worker owns this file. Don't import it again on the UI thread,
       // and don't treat a missing importer_version as a fresh import.
       // A changed file falls through and is deferred again below.
-      if (defer_bytes_ > 0 && kind == Kind::Model && m.info.flag("import_pending", false) && !hash_changed) {
+      if (defer_bytes_ > 0 && (kind == Kind::Model || kind == Kind::Texture || kind == Kind::Audio) &&
+          m.info.flag("import_pending", false) && !hash_changed) {
         reimport = false;
       }
     } else {
@@ -657,7 +659,8 @@ AssetDb::ScanReport AssetDb::scan() {
     }
     e.meta = std::move(m);
     e.import_pending = e.meta.info.flag("import_pending", false);
-    if (reimport && defer_bytes_ > 0 && kind == Kind::Model && e.size >= defer_bytes_) {
+    if (reimport && defer_bytes_ > 0 && (kind == Kind::Model || kind == Kind::Texture || kind == Kind::Audio) &&
+        e.size >= defer_bytes_) {
       e.import_pending = true;
       e.import_ok = false;
       e.import_error.clear();

@@ -242,8 +242,11 @@ void draw_panel(TeamSession& t, bool* open, const char* window_id) {
           else ImGui::TextDisabled("%s: synced", who.c_str());
         };
         row("you");
-        for (const auto& [id, m] : c.members()) row(m.name);
+        for (const auto& [id, m] : c.members()) {
+          ImGui::TextDisabled("%s", m.name.c_str());
+        }
         if (st == "failed" && ImGui::SmallButton("Retry file sync")) t.sync_assets();
+        if (st != "failed" && !p.running && ImGui::SmallButton("Sync files now")) t.sync_assets();
       }
       if (p.running && p.files_total > 0) {
         // Freight on the trail: the editor keeps working while it moves.

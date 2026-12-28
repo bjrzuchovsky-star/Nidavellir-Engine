@@ -45,8 +45,9 @@ bool is_image_path(const std::string& path) {
   std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) {
     return static_cast<char>(std::tolower(c));
   });
-  static const char* kExts[] = {".png", ".jpg", ".jpeg", ".bmp", ".tga",
-                                ".gif", ".psd", ".pnm",  ".ppm", ".pgm"};
+  static const char* kExts[] = {".png", ".jpg", ".jpeg", ".bmp", ".tga", ".gif", ".psd",
+                                ".hdr", ".exr", ".dds",  ".ktx", ".ktx2", ".pnm", ".ppm",
+                                ".pgm", ".vtf"};
   for (const char* e : kExts) {
     if (ext == e) {
       return true;

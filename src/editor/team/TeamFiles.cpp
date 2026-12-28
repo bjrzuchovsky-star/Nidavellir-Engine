@@ -192,14 +192,27 @@ bool SessionBackend::upload(const std::string& path, const std::string& sha, std
 
 bool SessionBackend::download(const std::string& sha, const std::string& dest, std::string* error) {
   const fs::path tmp = fs::u8path(dest + ".dl");
+  const fs::path tag = fs::u8path(dest + ".dl.sha");
   std::error_code ec;
+  std::uint64_t have = 0;
   {
-    std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
+    std::ifstream t(tag);
+    std::string prev;
+    t >> prev;
+    if (prev == sha && fs::exists(tmp, ec)) have = file_size_or0(tmp);
+    else {
+      fs::remove(tmp, ec);
+      fs::remove(tag, ec);
+    }
+    std::ofstream(tag, std::ios::trunc) << sha;
+  }
+  {
+    std::ofstream f(tmp, std::ios::binary | (have > 0 ? std::ios::app : std::ios::trunc));
     if (!f) {
       if (error) *error = "cannot write " + dest;
       return false;
     }
-    std::uint64_t off = 0, size = 0;
+    std::uint64_t off = have, size = 0;
     do {
       Value req = Value::object();
       req.set("t", Value::string("blob_get"));
@@ -209,15 +222,22 @@ bool SessionBackend::download(const std::string& sha, const std::string& dest, s
       Value r;
       if (!rpc_->call(std::move(req), &r, kTimeout, error)) {
         f.close();
-        fs::remove(tmp, ec);
-        return false;
+        return false;  // keep the partial file so the next try resumes
       }
       size = static_cast<std::uint64_t>(r.num("size", 0));
+      if (off > size) {
+        if (error) *error = "the host file is shorter than the resume offset";
+        f.close();
+        fs::remove(tmp, ec);
+        fs::remove(tag, ec);
+        return false;
+      }
       std::string bytes;
       if (!team::base64_decode(r.str("data"), &bytes)) {
         if (error) *error = "bad file chunk from the host";
         f.close();
         fs::remove(tmp, ec);
+        fs::remove(tag, ec);
         return false;
       }
       f.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
@@ -227,15 +247,16 @@ bool SessionBackend::download(const std::string& sha, const std::string& dest, s
     if (off != size) {
       if (error) *error = "the file from the host was cut short";
       f.close();
-      fs::remove(tmp, ec);
       return false;
     }
   }
   if (vault::sha256_file(tmp.string()) != sha) {
     fs::remove(tmp, ec);
+    fs::remove(tag, ec);
     if (error) *error = "the file arrived damaged (SHA-256 mismatch)";
     return false;
   }
+  fs::remove(tag, ec);
   fs::remove(fs::u8path(dest), ec);
   fs::rename(tmp, fs::u8path(dest), ec);
   if (ec) {

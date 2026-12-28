@@ -117,7 +117,7 @@ void ImportJob::run(Request req) {
       finish(false, true, "Import cancelled.", copied);
       return;
     }
-    set(10, req.reimport_rels.empty() ? "Reading model" : "Reimporting");
+    set(10, req.reimport_rels.empty() ? "Reading files" : "Reimporting");
     assetdb::AssetDb db;
     db.set_importer(assetdb::import_asset);
     db.open(req.project_dir);
@@ -137,7 +137,7 @@ void ImportJob::run(Request req) {
     }
     std::string err;
     for (const assetdb::AssetDb::Entry& e : db.entries()) {
-      if (!e.import_ok && !e.import_error.empty() && e.meta.kind == assetdb::Kind::Model) {
+      if (!e.import_ok && !e.import_error.empty()) {
         bool ours = false;
         for (const std::string& rel : copied.mains)
           if (rel == e.rel) ours = true;
