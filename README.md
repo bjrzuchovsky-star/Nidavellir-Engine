@@ -667,9 +667,9 @@ apps/admin|client|game|server|vault/ # Build targets controlled by TS_BUILD_* (v
 `ts_admin` opens a GLFW + OpenGL3 window and drives ImGui screens owned by `src/editor/`:
 
 1. **Loading** -- splash title + progress bar; auto-advances to Login  
-2. **Login** -- username/password, Login, Dev login, Settings  
+2. **Login** -- Steam auto sign-in, Continue offline when Steam is down, Retry Steam, Settings  
 3. **ProjectManager** -- list projects, Open / double-click, New 2D (validated name), Settings, Logout; errors shown in-UI  
-4. **Settings** -- edit `projects_root` (Browse opens an in-app ImGui folder picker), theme, `auto_login_dev`, username; Apply/Save still validates, writes settings, and reloads projects  
+4. **Settings** -- edit `projects_root` (Browse opens an in-app ImGui folder picker), theme, and the Steam identity; Apply/Save still validates, writes settings, and reloads projects  
 5. **Editor2D** -- live Hierarchy (create/duplicate/rename/delete, multi-select), Viewport2D canvas (drag-to-move, box select, snap-to-grid, pan MMB/RMB/Alt-drag, wheel zoom), Inspector (name, snapped transform, color/tint, layer/z, TileMap / Sprite / Player / Camera2D / Spawn Point / Collision / Animator / Script sections) + Back, **Tile Palette** (tilemap painting), **Stable** (animation sets), **Supply Wagon** (project images), **Scripts** (Lua files) and the **Telegraph** (console); File → Save Scene; **Play / Pause / Stop** runs the scene in the Viewport  
 
 Namespace: `ts::tombstone::editor`.
@@ -1169,7 +1169,7 @@ Defaults are **cwd-relative** (portable; no machine-absolute paths):
 | `./TombStoneConfig/settings.json` | User settings store |
 | `./TombStoneProjects/` | Default `projects_root` (saves/projects folder) |
 
-`settings.json` fields: `projects_root`, `username` (last-used), `auto_login_dev` (bool), `theme` (`dark`/`light` stub), `last_project_path`.
+`settings.json` fields: `projects_root`, `username` (last Steam persona or offline name), `auto_login_dev` (retired, ignored), `theme` (`dark`/`light` stub), `last_project_path`.
 
 Each project is a folder under `projects_root` with a `project.json` (and, for 2D projects after first Editor2D open, a `scene.json`):
 

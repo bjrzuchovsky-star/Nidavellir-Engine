@@ -11,7 +11,9 @@ cmake --build build --config Release
 
 `STEAMWORKS_SDK_DIR` is read from the environment when you configure. The option is **OFF** by default, so a normal build does not need the SDK and the existing smokes stay the same.
 
-When the option is on, the editor calls `SteamAPI_RestartAppIfNecessary(3326740)` and `SteamAPI_Init`, links `steam_api64`, and copies `redistributable_bin\win64\steam_api64.dll` next to `ts_admin.exe`. The Steam persona is added to the window title. If `steam_appid.txt` is missing beside the exe, the editor writes `3326740` there so a dev run outside the Steam client can still boot. Do not ship that file: the depot excludes it.
+When the option is on, the editor calls `SteamAPI_RestartAppIfNecessary(3326740)` and `SteamAPI_InitEx`, links `steam_api64`, and copies `redistributable_bin\win64\steam_api64.dll` next to `ts_admin.exe`. A Steam launch signs the editor in as that SteamID and persona; there is no username or password. The Steam persona is added to the window title. `RestartAppIfNecessary` runs before any `steam_appid.txt` is written. A development run that Steam did not launch may write `3326740` beside the exe for that process only, then delete it on shutdown. Do not ship that file: the depot excludes it.
+
+If `SteamAPI_InitEx` fails because the client is still starting, the editor retries with backoff, pumps callbacks every frame, and reconnects after an IPC drop. The Login screen, Project Manager and Team panel show the Steam status.
 
 ## Upload to the beta branch
 
@@ -45,3 +47,5 @@ The in-editor friend list is friends currently in app 3326740 (Steam does not te
 9. Version: join from an editor whose `ts_admin --version` differs. The panel should say which version forged the clan and which one this editor is.
 
 `ts_admin --smoke-clan` checks the same rules with an in-memory stand-in and does not need the SDK.
+
+`ts_admin --smoke-login` covers the retired password gate, offline continue when Steam is unavailable, and auto sign-in with a stubbed Steam identity. It does not need the SDK.

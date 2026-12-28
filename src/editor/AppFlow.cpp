@@ -568,6 +568,7 @@ bool AppFlow::logout() {
   }
   active_project_.reset();
   pm->request_logout();
+  hold_login_ = true;
   tick(0.0f);
   return current_state() == AppState::Login;
 }
@@ -945,9 +946,11 @@ std::unique_ptr<IScreen> AppFlow::make_screen(AppState state) {
   switch (state) {
     case AppState::Loading:
       return std::make_unique<LoadingScreen>();
-    case AppState::Login:
-      return std::make_unique<LoginScreen>(settings_.username,
-                                           settings_.auto_login_dev);
+    case AppState::Login: {
+      auto login = std::make_unique<LoginScreen>(settings_.username, hold_login_);
+      hold_login_ = false;
+      return login;
+    }
     case AppState::ProjectManager:
     {
       auto pm = std::make_unique<ProjectManagerScreen>(

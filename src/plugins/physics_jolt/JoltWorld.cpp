@@ -996,7 +996,7 @@ void JoltWorld::step(float dt) {
   impl_->contacts.clear();
   impl_->sensor_events.swap(impl_->pending_events);
   impl_->pending_events.clear();
-  impl_->profile = {};
+  impl_->profile = World::StepProfile{};
   if (!(dt > 0.0f)) return;
   impl_->jobs->reset();
   impl_->system.Update(dt, std::clamp(impl_->settings.collision_steps, 1, 8), impl_->temp.get(),

@@ -1,6 +1,7 @@
 #include "editor/team/TeamPanel.h"
 
 #include "platform/ClanDirectory.h"
+#include "platform/SteamService.h"
 
 #include "editor/ux/Actions.h"
 #include "editor/ux/ShotOpts.h"
@@ -146,6 +147,7 @@ void draw_panel(TeamSession& t, bool* open, const char* window_id) {
   team::TeamClient& c = t.client();
   theme::SectionHeader("Clan", "edit this realm with your clan");
   ImGui::TextWrapped("%s", t.status_line().c_str());
+  ImGui::TextDisabled("%s", steam::SteamService::instance().status_text());
   if (!c.warning().empty()) ImGui::TextColored(theme::Warning(), "%s", c.warning().c_str());
   if (!t.ui.last_error.empty()) ImGui::TextColored(theme::Danger(), "%s", t.ui.last_error.c_str());
 

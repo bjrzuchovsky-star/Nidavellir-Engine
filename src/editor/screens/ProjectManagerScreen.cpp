@@ -5,6 +5,7 @@
 #include "editor/assets/ImportSort.h"
 #include "editor/projects/ProjectStore.h"
 #include "editor/ui/Theme.h"
+#include "platform/SteamService.h"
 
 #include <imgui.h>
 
@@ -250,6 +251,15 @@ void ProjectManagerScreen::draw_ui() {
   std::snprintf(caption, sizeof(caption), "%zu on file", projects_.size());
   theme::SectionHeader("Realms", caption);
   ImGui::TextDisabled("Territory: %s", projects_root_.c_str());
+  {
+    steam::SteamService& steam = steam::SteamService::instance();
+    if (steam.ready()) {
+      const char* who = steam.persona();
+      ImGui::TextDisabled("Steam: %s", who && *who ? who : steam.status_text());
+    } else {
+      ImGui::TextDisabled("%s", steam.status_text());
+    }
+  }
 
   if (!status_message_.empty()) {
     theme::StatusSuccess(status_message_.c_str());

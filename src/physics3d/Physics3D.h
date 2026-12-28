@@ -249,7 +249,7 @@ class World {
     Job jobs[24]{};
     int job_count = 0;
   };
-  virtual StepProfile step_profile() const { return {}; }
+  virtual StepProfile step_profile() const { return StepProfile{}; }
   virtual std::uint64_t steps() const = 0;
   // Events from the last step().
   virtual const std::vector<Contact>& contacts() const = 0;
