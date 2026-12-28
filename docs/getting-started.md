@@ -60,7 +60,7 @@ With the Visual Studio generator, binaries go under `build/apps/<app>/<Config>/`
 ## First run
 
 1. Run `ts_admin`. Settings live in `./TombStoneConfig/settings.json`, and projects default to `./TombStoneProjects/`. Both paths are relative to the working directory.
-2. At Login, use **Dev login**.
+2. At Login, a Steam launch signs you in. Without Steam, choose **Continue offline**.
 3. In the Project Manager, use **+ New Realm...** and pick a template (see [projects and templates](projects-and-templates.md)).
 4. Press **F5** in the editor to play. Use **Launch Game** to start `ts_game` on the project.
 
@@ -92,7 +92,7 @@ Scenes: `terrain` (forest, haze, terrain panel), `props` (ghost town, selection 
 
 `ts_admin --smoke` runs the whole headless suite. Single areas, from the flags parsed in `apps/admin/main.cpp`:
 
-`--smoke-3d`, `--smoke-anim3d`, `--smoke-vr`, `--smoke-audio`, `--smoke-ui`, `--smoke-fx`, `--smoke-tools`, `--smoke-transform`, `--smoke-camera`, `--smoke-attach`, `--smoke-prefab`, `--smoke-assets`, `--smoke-meta`, `--smoke-models`, `--smoke-mdl`, `--smoke-graph`, `--smoke-cpp`, `--smoke-cs`, `--smoke-export`, `--smoke-templates`, `--smoke-store`, `--smoke-survival`, `--smoke-shipyard`
+`--smoke-3d`, `--smoke-anim3d`, `--smoke-vr`, `--smoke-audio`, `--smoke-ui`, `--smoke-fx`, `--smoke-tools`, `--smoke-transform`, `--smoke-camera`, `--smoke-attach`, `--smoke-prefab`, `--smoke-assets`, `--smoke-meta`, `--smoke-models`, `--smoke-mdl`, `--smoke-graph`, `--smoke-cpp`, `--smoke-cs`, `--smoke-export`, `--smoke-templates`, `--smoke-store`, `--smoke-survival`, `--smoke-shipyard`, `--smoke-login`
 
 Also: `ts_game --smoke --project <dir>`, `ts_server --smoke` and `ts_client --smoke`.
 

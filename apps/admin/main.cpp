@@ -79,6 +79,7 @@
 #include "VaultCli.h"
 #include "SmokeUpdate.h"
 #include "SmokeClan.h"
+#include "SmokeLogin.h"
 #include "SmokeTeam.h"
 #include "SmokeMouseLook.h"
 #include "SmokePluginSplit.h"
@@ -1406,6 +1407,9 @@ int run_console_smoke() {
     return 1;
   }
   if (ts::tombstone::run_clan_smoke() != 0) {
+    return 1;
+  }
+  if (ts::tombstone::run_login_smoke() != 0) {
     return 1;
   }
   if (ts::tombstone::run_asset_sync_smoke() != 0) {
@@ -3019,7 +3023,11 @@ int run_imgui_app() {
     // current on the last platform window; the scene FBO belongs on the main one.
     if (glfwGetWindowAttrib(window, GLFW_CLIENT_API) != GLFW_NO_API) glfwMakeContextCurrent(window);
     glfwPollEvents();
-    ts::tombstone::steam::SteamService::instance().run_callbacks();
+    {
+      const float steam_dt =
+          ImGui::GetIO().DeltaTime > 0.0f ? ImGui::GetIO().DeltaTime : (1.0f / 60.0f);
+      ts::tombstone::steam::SteamService::instance().tick(steam_dt);
+    }
 
     editor::StringsPanel::apply_pending_fonts();  // non-Latin glyphs for the Strings panel
     host.new_frame();
@@ -3208,6 +3216,9 @@ int main(int argc, char** argv) {
     }
     if (std::strcmp(argv[i], "--smoke-clan") == 0) {
       return ts::tombstone::run_clan_smoke();
+    }
+    if (std::strcmp(argv[i], "--smoke-login") == 0) {
+      return ts::tombstone::run_login_smoke();
     }
     if (std::strcmp(argv[i], "--smoke-asset-sync") == 0) {
       return ts::tombstone::run_asset_sync_smoke();

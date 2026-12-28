@@ -63,6 +63,7 @@ add_executable(ts_admin
   SmokeUpdate.cpp
   SmokeTeam.cpp
   SmokeClan.cpp
+  SmokeLogin.cpp
   SmokeMouseLook.cpp
   SmokePluginSplit.cpp
   VaultCli.cpp

@@ -7,9 +7,9 @@ Source: `src/editor/` (namespace `ts::tombstone::editor`), `apps/admin/main.cpp`
 The app moves through these screens:
 
 1. **Loading** (`LoadingScreen`): splash, then it advances to Login on its own.
-2. **Login** (`LoginScreen`): username / password, **Dev login**, Settings.
-3. **Project Manager** (`ProjectManagerScreen`, `ProjectManager_Templates.cpp`): the list of claims, **+ New Realm...**, Open, delete ("Bury Project?"), **Trading Post**, Settings and Logout.
-4. **Settings** (`SettingsScreen`): `projects_root` (**Browse** opens an in-app folder picker), theme (**Dusk** dark, **Parchment** light, under "Lamplight"), `auto_login_dev` and username. **Apply** validates the settings, writes them and reloads the project list.
+2. **Login** (`LoginScreen`): Steam signs you in automatically when the engine was launched from Steam. If Steam is not running, the screen says so and offers **Continue offline**, **Retry Steam**, and Settings. Username and password are retired.
+3. **Project Manager** (`ProjectManagerScreen`, `ProjectManager_Templates.cpp`): the list of claims, **+ New Realm...**, Open, delete ("Bury Project?"), **Trading Post**, Settings and Logout. The Steam persona or the offline status is shown under the territory path.
+4. **Settings** (`SettingsScreen`): `projects_root` (**Browse** opens an in-app folder picker), theme (**Dusk** dark, **Parchment** light, under "Lamplight"), and the current Steam identity. **Apply** validates the settings, writes them and reloads the project list.
 5. **Editor**: `Editor2DScreen` for 2D claims, `Editor3DScreen` for 3D and VR claims.
 
 The theme and branding live in `src/editor/ui/Theme.*` and `Brand.h`.

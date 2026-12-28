@@ -18,8 +18,8 @@ namespace editor {
 // from the new folder. Local config + projects dirs are gitignored.
 struct Settings {
   std::string projects_root = "./TombStoneProjects";
-  std::string username;                 // last-used login name
-  bool auto_login_dev = false;          // DEV_LOGIN on Admin start when true
+  std::string username;                 // last Steam persona or offline name
+  bool auto_login_dev = false;          // retired; read from old settings.json and ignored
   std::string theme = "forge";          // "forge" | "dusk"/"dark" | "light"
   std::string graphics_api;             // "" = pick Vulkan if it starts, else OpenGL. Then "gl" | "vk" | "dx12"
   std::string last_project_path;        // last opened project folder

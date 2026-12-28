@@ -8,14 +8,13 @@ namespace ts {
 namespace tombstone {
 namespace editor {
 
-// Login screen -- no OAuth/backends yet.
-// Accepts any non-empty username + password, OR submit_dev_login() which
-// bypasses credential checks (DEV_LOGIN convenience for local Admin work).
-// Settings is reachable from Login via request_settings().
+// Login screen. Steam identity replaces the old username / password gate.
+// When Steam is signed in, the screen authenticates as that persona and
+// SteamID with no prompt. When Steam is missing, it explains why and offers
+// Continue offline. Settings stays reachable via request_settings().
 class LoginScreen final : public IScreen {
  public:
-  explicit LoginScreen(std::string last_username = {},
-                       bool auto_login_dev = false);
+  explicit LoginScreen(std::string last_username = {}, bool hold_auto = false);
 
   AppState state() const override { return AppState::Login; }
 
@@ -23,30 +22,35 @@ class LoginScreen final : public IScreen {
   void on_exit() override;
   AppState on_update(float delta_seconds) override;
 
-  // Returns true and marks success when credentials are non-empty.
+  // Steam when ready, otherwise offline with `username` (password ignored).
   bool try_login(const std::string& username, const std::string& password);
 
-  // DEV_LOGIN bypass: treats the session as authenticated without a password.
+  // Smoke / local helper: Steam identity if ready, else offline.
   bool submit_dev_login();
+  bool submit_offline_login();
+  bool submit_steam_login();
 
   void request_settings();
   bool settings_requested() const { return settings_requested_; }
 
   const std::string& username() const { return username_; }
+  const std::string& steam_id() const { return steam_id_; }
+  bool offline() const { return offline_; }
   const std::string& error_message() const { return error_message_; }
 
  private:
   void draw_ui();
+  std::string offline_name() const;
 
   bool authenticated_ = false;
   bool settings_requested_ = false;
-  bool auto_login_dev_ = false;
-  bool auto_login_attempted_ = false;
+  bool hold_auto_ = false;
+  bool auto_attempted_ = false;
+  bool offline_ = false;
   std::string username_;
+  std::string steam_id_;
   std::string last_username_;
   std::string error_message_;
-  char username_buf_[128]{};
-  char password_buf_[128]{};
 };
 
 }  // namespace editor

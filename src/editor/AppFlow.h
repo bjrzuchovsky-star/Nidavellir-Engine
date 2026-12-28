@@ -70,6 +70,7 @@ class AppFlow {
   void reload_templates();
   bool open_settings_from_projects();
   bool logout();
+  bool hold_login() const { return hold_login_; }
 
   // Settings helpers.
   bool settings_set_projects_root(std::string path);
@@ -142,6 +143,7 @@ class AppFlow {
   void push_update_banner();
 
   std::string startup_project_;
+  bool hold_login_ = false;  // after Log Out, wait for Continue even if Steam is ready
   AppState state_ = AppState::Quit;
   AppState settings_return_state_ = AppState::ProjectManager;
   std::unique_ptr<IScreen> screen_;

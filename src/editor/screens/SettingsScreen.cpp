@@ -5,6 +5,7 @@
 #include "editor/update/UpdateService.h"
 
 #include "editor/ui/Theme.h"
+#include "platform/SteamService.h"
 #include "editor/ux/EditorUx.h"
 #include "editor/ux/Tooltip.h"
 #include "editor/scripting/ScriptComponents.h"
@@ -124,11 +125,21 @@ void SettingsScreen::draw_ui() {
   }
 
   section_header("Wanderer", "account");
-  ImGui::SetNextItemWidth(-1);
-  ImGui::InputTextWithHint("##username", "Default name", username_buf_,
-                           sizeof(username_buf_));
-  ImGui::Checkbox("Sign in with Dev login at startup", &draft_.auto_login_dev);
-  theme::StatusInfo("Skips the gate and signs in as the saved name.");
+  {
+    steam::SteamService& steam = steam::SteamService::instance();
+    if (steam.ready()) {
+      const char* who = steam.persona();
+      ImGui::Text("Steam: %s", who && *who ? who : "signed in");
+      if (!steam.steam_id().empty()) ImGui::TextDisabled("SteamID %s", steam.steam_id().c_str());
+    } else {
+      ImGui::TextWrapped("%s", steam.status_text());
+      if (!draft_.username.empty()) {
+        ImGui::TextDisabled("Last local name: %s", draft_.username.c_str());
+      }
+    }
+    theme::StatusInfo("Steam signs you in when the engine is launched from Steam. "
+                      "The old username and password are retired.");
+  }
 
   section_header("Lamplight", "appearance");
   const char* themes[] = {"Forge  (iron + molten orange)",
