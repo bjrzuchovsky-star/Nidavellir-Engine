@@ -11,7 +11,7 @@ cmake --build build --config Release
 
 `STEAMWORKS_SDK_DIR` is read from the environment when you configure. The option is **OFF** by default, so a normal build does not need the SDK and the existing smokes stay the same.
 
-When the option is on, the editor calls `SteamAPI_RestartAppIfNecessary(3326740)` and `SteamAPI_InitEx`, links `steam_api64`, and copies `redistributable_bin\win64\steam_api64.dll` next to `ts_admin.exe`. A Steam launch signs the editor in as that SteamID and persona; there is no username or password. The Steam persona is added to the window title. `RestartAppIfNecessary` runs before any `steam_appid.txt` is written. A development run that Steam did not launch may write `3326740` beside the exe for that process only, then delete it on shutdown. Do not ship that file: the depot excludes it.
+When the option is on, the editor calls `SteamAPI_RestartAppIfNecessary(3326740)` and `SteamAPI_InitEx`, links `steam_api64`, and copies `redistributable_bin\win64\steam_api64.dll` next to `ts_admin.exe`. IPC drops arrive as `IPCFailure_t` (`isteamuser.h`). A Steam launch signs the editor in as that SteamID and persona; there is no username or password. The Steam persona is added to the window title. `RestartAppIfNecessary` runs before any `steam_appid.txt` is written. A development run that Steam did not launch may write `3326740` beside the exe for that process only, then delete it on shutdown. Do not ship that file: the depot excludes it.
 
 If `SteamAPI_InitEx` fails because the client is still starting, the editor retries with backoff, pumps callbacks every frame, and reconnects after an IPC drop. The Login screen, Project Manager and Team panel show the Steam status.
 
@@ -48,4 +48,6 @@ The in-editor friend list is friends currently in app 3326740 (Steam does not te
 
 `ts_admin --smoke-clan` checks the same rules with an in-memory stand-in and does not need the SDK.
 
-`ts_admin --smoke-login` covers the retired password gate, offline continue when Steam is unavailable, and auto sign-in with a stubbed Steam identity. It does not need the SDK.
+`ts_admin --smoke-login` covers the retired password gate, offline continue when Steam is unavailable, and auto sign-in with a stubbed Steam identity. It pins a smoke backend, so it does not call the real Steam client and never relaunches through Steam. It does not need the SDK.
+
+CI compiles `SteamService.cpp`, `ClanSteam.cpp` and `SteamTransport.cpp` against `tools/steam/compile_check/` stub headers. Those stubs are not the SDK; they only check that our code uses SDK 1.65 names such as `IPCFailure_t` and `SteamAPI_InitEx`.

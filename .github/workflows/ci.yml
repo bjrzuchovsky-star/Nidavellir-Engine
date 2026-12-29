@@ -46,6 +46,14 @@ jobs:
         run: cmake -S . -B build -A x64
       - name: Build (Release)
         run: cmake --build build --config Release --parallel
+      # NIDAVELLIR_STEAM is off in the normal job (the SDK is licensed and
+      # not in the repo). This compiles the Steam TUs against stub headers
+      # whose names match SDK 1.65, so a wrong callback such as
+      # SteamIPCFailure_t fails CI.
+      - name: Steam API compile check (no SDK)
+        run: |
+          cmake -S tools/steam/compile_check -B build-steam-api-check -A x64
+          cmake --build build-steam-api-check --config Release
       - name: Built ts_admin and ts_game
         shell: pwsh
         run: |
@@ -157,6 +165,10 @@ jobs:
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
       - name: Build
         run: cmake --build build --parallel
+      - name: Steam API compile check (no SDK)
+        run: |
+          cmake -S tools/steam/compile_check -B build-steam-api-check -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-steam-api-check
       - name: Built ts_admin and ts_game
         run: |
           test -x build/apps/admin/ts_admin
