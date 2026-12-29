@@ -64,10 +64,16 @@ class SteamService {
   // True when a session ticket was issued for this process.
   bool has_auth_ticket() const { return auth_ticket_ != 0; }
 
-  // Smoke seam: pretend Steam signed this user in. Does not load the SDK.
+  // Smoke seam: never talks to the Steam client and never relaunches.
+  // begin_smoke() pins the backend; set_test_unavailable() / set_test_session()
+  // drive the Steam-down and Steam-up login paths.
+  void begin_smoke();
+  void end_smoke();
+  void set_test_unavailable();
   void set_test_session(std::string steam_id, std::string persona);
   void clear_test_session();
   bool test_session() const { return test_session_; }
+  bool smoke_backend() const { return smoke_backend_; }
 
  private:
   SteamService() = default;
@@ -78,6 +84,7 @@ class SteamService {
   bool restarting_ = false;
   bool wrote_appid_ = false;
   bool test_session_ = false;
+  bool smoke_backend_ = false;
   bool retry_asap_ = false;
   bool pending_drop_ = false;
   SteamStatus status_ = SteamStatus::Disabled;

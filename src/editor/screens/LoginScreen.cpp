@@ -124,7 +124,7 @@ void LoginScreen::draw_ui() {
 
 AppState LoginScreen::on_update(float delta_seconds) {
   steam::SteamService& steam = steam::SteamService::instance();
-  if (steam.enabled() || steam.test_session()) steam.tick(delta_seconds);
+  if (steam.enabled() || steam.test_session() || steam.smoke_backend()) steam.tick(delta_seconds);
 
   if (!hold_auto_ && !auto_attempted_ && !authenticated_ && !settings_requested_ &&
       steam.ready()) {

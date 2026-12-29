@@ -88,7 +88,10 @@ bool SteamService::enabled() const {
 #endif
 }
 
-bool SteamService::ready() const { return (inited_ && status_ == SteamStatus::Ready) || test_session_; }
+bool SteamService::ready() const {
+  if (smoke_backend_) return test_session_;
+  return (inited_ && status_ == SteamStatus::Ready) || test_session_;
+}
 
 const char* SteamService::status_text() const {
   return status_text_.empty() ? "Steam is idle." : status_text_.c_str();
@@ -274,6 +277,15 @@ bool SteamService::init() {
   retry_wait_ = 0.0f;
   last_error_.clear();
 
+  if (smoke_backend_) {
+    if (test_session_) {
+      set_status(SteamStatus::Ready, "Signed in with Steam as " + persona_);
+    } else {
+      set_test_unavailable();
+    }
+    return true;
+  }
+
   if (test_session_) {
     inited_ = false;
     set_status(SteamStatus::Ready, "Signed in with Steam as " + persona_);
@@ -327,6 +339,12 @@ void SteamService::shutdown() {
 void SteamService::run_callbacks() { tick(1.0f / 60.0f); }
 
 void SteamService::tick(float delta_seconds) {
+  if (smoke_backend_) {
+    if (test_session_) {
+      set_status(SteamStatus::Ready, "Signed in with Steam as " + persona_);
+    }
+    return;
+  }
   if (test_session_) {
     set_status(SteamStatus::Ready, "Signed in with Steam as " + persona_);
     return;
@@ -394,6 +412,42 @@ void SteamService::retry_now() {
   }
 }
 
+void SteamService::begin_smoke() {
+  smoke_backend_ = true;
+  started_ = false;
+  restarting_ = false;
+  inited_ = false;
+  api_up_ = false;
+  set_test_unavailable();
+}
+
+void SteamService::end_smoke() {
+  smoke_backend_ = false;
+  test_session_ = false;
+  steam_id_.clear();
+  persona_.clear();
+  if (enabled()) {
+    set_status(SteamStatus::Unavailable,
+               "Steam is not running. Start the Steam client, then Retry Steam, "
+               "or continue offline.");
+  } else {
+    set_status(SteamStatus::Disabled,
+               "This build is not linked with Steamworks. Continue offline for local work.");
+  }
+}
+
+void SteamService::set_test_unavailable() {
+  test_session_ = false;
+  inited_ = false;
+  steam_id_.clear();
+  persona_.clear();
+  last_error_ = "Steam smoke stub: client unavailable.";
+  set_status(SteamStatus::Unavailable,
+             "Steam is not running. Start the Steam client, then Retry Steam, "
+             "or continue offline.");
+  std::cout << "[steam] smoke stub: Steam unavailable\n";
+}
+
 void SteamService::set_test_session(std::string steam_id, std::string persona) {
   test_session_ = true;
   inited_ = false;
@@ -405,10 +459,14 @@ void SteamService::set_test_session(std::string steam_id, std::string persona) {
 }
 
 void SteamService::clear_test_session() {
-  if (!test_session_) return;
+  if (!test_session_ && !smoke_backend_) return;
   test_session_ = false;
   steam_id_.clear();
   persona_.clear();
+  if (smoke_backend_) {
+    set_test_unavailable();
+    return;
+  }
   if (enabled()) {
     set_status(inited_ ? SteamStatus::Ready : SteamStatus::Unavailable, status_text_);
   } else {

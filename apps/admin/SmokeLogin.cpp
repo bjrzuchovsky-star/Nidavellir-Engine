@@ -66,20 +66,18 @@ int run_login_smoke() {
   fails = 0;
   SettingsBackup keep;
   steam::SteamService& svc = steam::SteamService::instance();
-  svc.clear_test_session();
-  svc.shutdown();
+  svc.begin_smoke();
+  svc.set_test_unavailable();
 
-  expect(!svc.ready(), "Steam starts unavailable without a client or stub");
-  svc.init();
-  expect(!svc.ready(), "Init without Steamworks or a client stays signed out");
-  expect(svc.status() == steam::SteamStatus::Disabled ||
-             svc.status() == steam::SteamStatus::Unavailable ||
-             svc.status() == steam::SteamStatus::Connecting,
-         "status is disabled, connecting, or unavailable");
+  expect(!svc.ready(), "stubbed Steam-down path is signed out");
+  expect(svc.smoke_backend(), "smoke pins the Steam backend so init cannot relaunch");
+  expect(svc.init(), "smoke init stays in-process and does not relaunch");
+  expect(!svc.ready(), "Init on the Steam-down stub stays signed out");
+  expect(svc.status() == steam::SteamStatus::Unavailable, "Steam-down stub reports unavailable");
   expect(svc.status_text() && *svc.status_text(), "status text is set for the UI");
   svc.retry_now();
   svc.tick(0.0f);
-  expect(!svc.ready(), "retry without Steam stays signed out");
+  expect(!svc.ready(), "retry on the Steam-down stub stays signed out");
 
   {
     ed::LoginScreen login("OldWanderer", false);
@@ -155,7 +153,7 @@ int run_login_smoke() {
     svc.clear_test_session();
   }
 
-  svc.shutdown();
+  svc.end_smoke();
   if (fails) {
     std::cerr << "[smoke-login] " << fails << " check(s) failed\n";
     return 1;
