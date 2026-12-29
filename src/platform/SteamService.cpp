@@ -45,7 +45,8 @@ class SteamWatch {
         connected_(this, &SteamWatch::on_connected) {}
 
  private:
-  void on_ipc(SteamIPCFailure_t* p) {
+  // SDK 1.65 isteamuser.h names this IPCFailure_t (not SteamIPCFailure_t).
+  void on_ipc(IPCFailure_t* p) {
     const int kind = p ? static_cast<int>(p->m_eFailureType) : -1;
     std::cerr << "[steam] IPC failure (" << kind << "); will reconnect\n";
     if (owner_) owner_->note_session_lost("Steam IPC failed.");
@@ -63,7 +64,7 @@ class SteamWatch {
   }
 
   SteamService* owner_ = nullptr;
-  CCallback<SteamWatch, SteamIPCFailure_t> ipc_;
+  CCallback<SteamWatch, IPCFailure_t> ipc_;
   CCallback<SteamWatch, SteamShutdown_t> shutdown_;
   CCallback<SteamWatch, SteamServersDisconnected_t> disconnected_;
   CCallback<SteamWatch, SteamServersConnected_t> connected_;
